@@ -48,13 +48,12 @@ html, body {
 #spark.busy { animation: spin 1.4s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 #q {
-  flex: 1; resize: none; border: 0; outline: 0; background: transparent;
+  width: 100%; resize: none; border: 0; outline: 0; background: transparent;
   color: var(--fg); font: inherit; font-size: 19px; line-height: 1.45;
   max-height: 180px; padding: 0; caret-color: var(--accent);
 }
 #q::placeholder { color: var(--muted); }
 #compose { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
-#compose #q { width: 100%; }
 .atts { display: flex; flex-wrap: wrap; gap: 8px; }
 .atts:empty { display: none; }
 .att {
@@ -299,7 +298,12 @@ const post = m => window.webkit.messageHandlers.ql.postMessage(JSON.stringify(m)
 let busy = false, stick = true;
 const emptyTpl = $("#empty")?.cloneNode(true);
 
-function autosize() { q.style.height = "auto"; q.style.height = q.scrollHeight + "px"; }
+function autosize() {
+  q.style.height = "auto";
+  q.style.height = q.scrollHeight + "px";
+  // Past max-height the box scrolls; keep the line being typed in view.
+  if (q.selectionEnd === q.value.length) q.scrollTop = q.scrollHeight;
+}
 q.addEventListener("input", autosize);
 log.addEventListener("scroll", () => {
   stick = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
