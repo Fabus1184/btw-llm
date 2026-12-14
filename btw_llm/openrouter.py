@@ -16,7 +16,7 @@ from gi.repository import GLib
 API = "https://openrouter.ai/api/v1"
 CATALOG_TTL = 6 * 3600
 STATS_TTL = 15 * 60
-HEADERS = {"HTTP-Referer": "https://github.com/Fabus1184/quick-llm", "X-Title": "Quick LLM"}
+HEADERS = {"HTTP-Referer": "https://github.com/Fabus1184/btw-llm", "X-Title": "btw-llm"}
 
 
 def _on_main(fn, *args):
@@ -258,7 +258,7 @@ def _http_error(e):
     with contextlib.suppress(ValueError, AttributeError, OSError):
         msg = json.load(e).get("error", {}).get("message", msg)
     hint = {
-        401: " — check openrouter_api_key in ~/.config/quick-llm/config.toml",
+        401: " — check openrouter_api_key in ~/.config/btw-llm/config.toml",
         402: " — out of OpenRouter credits.",
         429: (" — rate limited. Free models share capacity and are often busy;"
               " try again in a moment or pick another model."),

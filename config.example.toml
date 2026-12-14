@@ -1,4 +1,4 @@
-# Quick LLM config: ~/.config/quick-llm/config.toml
+# btw-llm config: ~/.config/btw-llm/config.toml
 # Changes apply the next time you open the window.
 
 # Default model: a Claude alias (haiku, sonnet, opus, fable) or "or:<openrouter id>".

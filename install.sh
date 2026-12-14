@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install quick-llm for the current user and bind it to a GNOME keyboard shortcut.
+# Install btw-llm for the current user and bind it to a GNOME keyboard shortcut.
 #
 #   ./install.sh                     # shortcut <Control><Alt>space
 #   ./install.sh '<Super>numbersign' # any GNOME accelerator
@@ -7,12 +7,12 @@
 set -euo pipefail
 
 DIR="$(cd "$(dirname "$0")" && pwd)"
-BIN="$HOME/.local/bin/quick-llm"
-DESKTOP="$HOME/.local/share/applications/io.github.Fabus1184.QuickLLM.desktop"
-CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/quick-llm"
+BIN="$HOME/.local/bin/btw-llm"
+DESKTOP="$HOME/.local/share/applications/io.github.Fabus1184.BtwLLM.desktop"
+CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/btw-llm"
 SCHEMA=org.gnome.settings-daemon.plugins.media-keys
 KPATH=/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings
-NAME="Quick LLM"
+NAME="btw-llm"
 
 keybinding_paths() {
   gsettings get "$SCHEMA" custom-keybindings | grep -o "'[^']*'" | tr -d "'" || true
@@ -55,7 +55,7 @@ if [ ${#missing[@]} -gt 0 ]; then
 fi
 
 mkdir -p "$(dirname "$BIN")" "$(dirname "$DESKTOP")" "$CONFIG_DIR"
-ln -sf "$DIR/quick-llm" "$BIN"
+ln -sf "$DIR/btw-llm" "$BIN"
 
 cat > "$DESKTOP" <<DESK
 [Desktop Entry]
@@ -85,5 +85,5 @@ gsettings set "$SCHEMA.custom-keybinding:$slot" name "$NAME"
 gsettings set "$SCHEMA.custom-keybinding:$slot" command "$BIN"
 gsettings set "$SCHEMA.custom-keybinding:$slot" binding "$BINDING"
 
-echo "Installed. Press $BINDING to open Quick LLM."
+echo "Installed. Press $BINDING to open btw-llm."
 echo "Config: $CONFIG_DIR/config.toml"

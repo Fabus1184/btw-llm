@@ -457,7 +457,7 @@ function renderMenu() {
   }
   $("#claude-section").hidden = !cl.children.length;
   orList.innerHTML = "";
-  if (!hasKey) orList.insertAdjacentHTML("beforeend", '<li class="note">Add <b>openrouter_api_key</b> to ~/.config/quick-llm/config.toml to use these.</li>');
+  if (!hasKey) orList.insertAdjacentHTML("beforeend", '<li class="note">Add <b>openrouter_api_key</b> to ~/.config/btw-llm/config.toml to use these.</li>');
   if (!catalog.length) orList.insertAdjacentHTML("beforeend", '<li class="note">Loading OpenRouter models…</li>');
   const res = orResults();
   for (const m of res) {

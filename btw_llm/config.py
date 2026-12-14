@@ -8,10 +8,10 @@ from pathlib import Path
 
 from gi.repository import GLib
 
-APP_ID = "io.github.Fabus1184.QuickLLM"
-CONFIG_PATH = Path(GLib.get_user_config_dir()) / "quick-llm" / "config.toml"
-CACHE_DIR = Path(GLib.get_user_cache_dir()) / "quick-llm"
-STATE_PATH = Path(GLib.get_user_state_dir()) / "quick-llm" / "state.json"
+APP_ID = "io.github.Fabus1184.BtwLLM"
+CONFIG_PATH = Path(GLib.get_user_config_dir()) / "btw-llm" / "config.toml"
+CACHE_DIR = Path(GLib.get_user_cache_dir()) / "btw-llm"
+STATE_PATH = Path(GLib.get_user_state_dir()) / "btw-llm" / "state.json"
 
 DEFAULT_CONFIG = {
     "model": "haiku",
@@ -59,7 +59,7 @@ def load_config():
             with open(CONFIG_PATH, "rb") as f:
                 cfg.update(tomllib.load(f))
         except (OSError, tomllib.TOMLDecodeError) as e:  # keep running on defaults
-            print(f"quick-llm: ignoring broken config {CONFIG_PATH}: {e}", file=sys.stderr)
+            print(f"btw-llm: ignoring broken config {CONFIG_PATH}: {e}", file=sys.stderr)
     cfg["models"] = [normalize_model(m) for m in cfg["models"]]
     ids = [m["id"] for m in cfg["models"]]
     if not cfg["model"].startswith("or:") and cfg["model"] not in ids:

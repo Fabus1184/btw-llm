@@ -1,4 +1,4 @@
-"""Quick LLM: a hotkey-launched popup for quick questions to Claude and OpenRouter models."""
+"""btw-llm: a hotkey-launched popup for quick questions to Claude and OpenRouter models."""
 
 import gi
 

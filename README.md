@@ -1,4 +1,6 @@
-# Quick LLM
+# btw-llm
+
+*"Oh, by the way — quick question…"*
 
 A hotkey popup for GNOME: press a shortcut, type a question, get a fast answer
 rendered as Markdown. It uses your **Claude subscription** through the Claude Code
@@ -39,13 +41,13 @@ CLI, and optionally any model on **OpenRouter**.
 ## Install
 
 ```sh
-git clone https://github.com/Fabus1184/quick-llm
-cd quick-llm
+git clone https://github.com/Fabus1184/btw-llm
+cd btw-llm
 ./install.sh '<Super>space'   # any GNOME accelerator; default is <Control><Alt>space
 ```
 
-This links `~/.local/bin/quick-llm` to the checkout, adds a desktop entry and a
-GNOME custom shortcut, and creates `~/.config/quick-llm/config.toml` from
+This links `~/.local/bin/btw-llm` to the checkout, adds a desktop entry and a
+GNOME custom shortcut, and creates `~/.config/btw-llm/config.toml` from
 [`config.example.toml`](config.example.toml). Run `./install.sh` again to change
 the shortcut, or `./install.sh --uninstall` to remove everything but your config.
 
@@ -67,7 +69,7 @@ remembered.
 
 ## Configure
 
-Everything lives in `~/.config/quick-llm/config.toml`; see
+Everything lives in `~/.config/btw-llm/config.toml`; see
 [`config.example.toml`](config.example.toml) for all options. The OpenRouter key
 can also come from `OPENROUTER_API_KEY`.
 
@@ -78,28 +80,28 @@ can also come from `OPENROUTER_API_KEY`.
   subscription and conversations aren't saved locally. It counts toward your
   subscription's usage limits like any Claude Code use.
 - **OpenRouter** is called directly over its streaming chat API. The model list
-  is cached for 6 hours in `~/.cache/quick-llm/`. Speeds shown with `~` are
+  is cached for 6 hours in `~/.cache/btw-llm/`. Speeds shown with `~` are
   OpenRouter's 30-minute stats; the others are measured from your own requests.
 - When you switch between models mid-chat, a fresh Claude process gets the
   earlier turns replayed as text, so context carries over in both directions.
 - Settings like the last model, reasoning levels and measured speeds are kept in
-  `~/.local/state/quick-llm/state.json`.
+  `~/.local/state/btw-llm/state.json`.
 
 ## Troubleshooting
 
 - **Window opens off-center**: Wayland doesn't let apps place their own
   windows. `gsettings set org.gnome.mutter center-new-windows true` fixes it.
 - **Claude answers with a login error**: run `claude` once in a terminal and log in.
-- **Debugging the UI**: `QL_DEBUG=1 quick-llm` enables the WebKit inspector
+- **Debugging the UI**: `BTW_DEBUG=1 btw-llm` enables the WebKit inspector
   (right-click → Inspect).
 
 ## Development
 
-Run from the checkout with `./quick-llm` or `python3 -m quick_llm`. Lint with
+Run from the checkout with `./btw-llm` or `python3 -m btw_llm`. Lint with
 `ruff check` (configured in `pyproject.toml`).
 
 ```
-quick_llm/
+btw_llm/
   app.py         window, conversation flow, clipboard
   claude.py      claude CLI session
   openrouter.py  OpenRouter catalog, stats, streaming chat

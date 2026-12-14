@@ -18,14 +18,14 @@ from .config import APP_ID, CACHE_DIR, load_config, load_state, model_ref, save_
 from .render import pygments_css, render_markdown
 
 UI_PAGE = Path(__file__).resolve().parent / "ui.html"
-DEBUG = bool(os.environ.get("QL_DEBUG"))
+DEBUG = bool(os.environ.get("BTW_DEBUG"))
 
 
 def _now():
     return GLib.get_monotonic_time() / 1e6
 
 
-class QuickLLM(Adw.Application):
+class BtwLLM(Adw.Application):
     def __init__(self):
         super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
         self.cfg = load_config()
@@ -88,13 +88,13 @@ class QuickLLM(Adw.Application):
     # ---- window and page
 
     def build_window(self):
-        self.win = Adw.ApplicationWindow(application=self, title="Quick LLM")
+        self.win = Adw.ApplicationWindow(application=self, title="btw-llm")
         self.win.set_default_size(self.cfg["width"], self.cfg["height"])
         self.win.connect("close-request", lambda w: (self.close(), True)[1])
-        self.win.add_css_class("quick-llm")
+        self.win.add_css_class("btw-llm")
 
         css = Gtk.CssProvider()
-        css.load_from_string("window.quick-llm { border-radius: 16px; }")
+        css.load_from_string("window.btw-llm { border-radius: 16px; }")
         Gtk.StyleContext.add_provider_for_display(
             Gdk.Display.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 
@@ -111,7 +111,7 @@ class QuickLLM(Adw.Application):
         self.webview.connect("context-menu", lambda *a: not DEBUG)
         self.webview.connect("load-changed", self.on_load_changed)
         page = UI_PAGE.read_text().replace("/*PYGMENTS*/", pygments_css())
-        self.webview.load_html(page, "quick-llm://app/")
+        self.webview.load_html(page, "btw-llm://app/")
         self.win.set_content(self.webview)
 
         Adw.StyleManager.get_default().connect("notify::dark", lambda *a: self.push_theme())
@@ -130,7 +130,7 @@ class QuickLLM(Adw.Application):
         if kind in (WebKit.PolicyDecisionType.NAVIGATION_ACTION,
                     WebKit.PolicyDecisionType.NEW_WINDOW_ACTION):
             uri = decision.get_navigation_action().get_request().get_uri()
-            if uri.startswith("quick-llm://app/") or uri == "about:blank":
+            if uri.startswith("btw-llm://app/") or uri == "about:blank":
                 return False
             decision.ignore()
             self.open_uri(uri)
@@ -408,7 +408,7 @@ class QuickLLM(Adw.Application):
         key = self.cfg["openrouter_api_key"]
         if not key:
             return self.finish_turn(error=(
-                "No OpenRouter key. Set openrouter_api_key in ~/.config/quick-llm/config.toml "
+                "No OpenRouter key. Set openrouter_api_key in ~/.config/btw-llm/config.toml "
                 "(or OPENROUTER_API_KEY)."))
         mid = self.model[3:]
         info = self.catalog.by_id.get(mid) if self.catalog else None
@@ -537,4 +537,4 @@ class QuickLLM(Adw.Application):
 
 
 def main():
-    return QuickLLM().run(sys.argv[:1])
+    return BtwLLM().run(sys.argv[:1])
