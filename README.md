@@ -108,3 +108,7 @@ quick_llm/
   config.py      config, state, paths
   ui.html        the whole UI (HTML/CSS/JS)
 ```
+
+## License
+
+[GPL-3.0-or-later](LICENSE)
