@@ -1,0 +1,266 @@
+"""OpenRouter backend: model catalog, speed stats and streaming chat.
+
+Network work runs on daemon threads (so closing the app never waits on it);
+results come back to the GTK main loop, so callers only see main-thread callbacks.
+"""
+
+import contextlib
+import json
+import threading
+import time
+import urllib.error
+import urllib.request
+
+from gi.repository import GLib
+
+API = "https://openrouter.ai/api/v1"
+CATALOG_TTL = 6 * 3600
+STATS_TTL = 15 * 60
+HEADERS = {"HTTP-Referer": "https://github.com/Fabus1184/quick-llm", "X-Title": "Quick LLM"}
+
+
+def _on_main(fn, *args):
+    """Run fn(*args) on the GTK main loop."""
+    GLib.idle_add(lambda: (fn(*args), False)[1])
+
+
+def _background(fn, *args):
+    threading.Thread(target=fn, args=args, daemon=True).start()
+
+
+def _get_json(url, key=None, timeout=15):
+    req = urllib.request.Request(url, headers=dict(HEADERS))
+    if key:
+        req.add_header("Authorization", f"Bearer {key}")
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.load(r)
+
+
+def _per_million(v):
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    return None if f < 0 else round(f * 1e6, 4)
+
+
+def _num(v):
+    if isinstance(v, dict):
+        v = v.get("p50", v.get("median"))
+    try:
+        return float(v) if v is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _compact(m):
+    """The fields the model picker needs."""
+    p = m.get("pricing") or {}
+    inp, out = _per_million(p.get("prompt")), _per_million(p.get("completion"))
+    arch = m.get("architecture") or {}
+    r = m.get("reasoning")
+    return {
+        "id": m["id"],
+        "name": m.get("name") or m["id"],
+        "ctx": m.get("context_length") or 0,
+        "in": inp,
+        "out": out,
+        "free": m["id"].endswith(":free") or (inp == 0 and out == 0),
+        "created": m.get("created") or 0,
+        "details": (m.get("links") or {}).get("details"),
+        "text": "text" in (arch.get("output_modalities") or ["text"]),
+        "img": "image" in (arch.get("input_modalities") or []),
+        # Reasoning options: the levels the model supports, or just on/off.
+        "reasoning": r and {
+            "efforts": r.get("supported_efforts") or [],
+            "mandatory": bool(r.get("mandatory")),
+            "default": r.get("default_effort"),
+        },
+    }
+
+
+def reasoning_params(model_info, effort):
+    """Request body fields for a picker reasoning level ("" = model default)."""
+    if effort == "off":
+        efforts = ((model_info or {}).get("reasoning") or {}).get("efforts") or []
+        return {"reasoning": {"effort": "none"} if "none" in efforts else {"enabled": False}}
+    if effort == "on":
+        return {"reasoning": {"enabled": True}}
+    if effort:
+        return {"reasoning": {"effort": effort}}
+    return {}
+
+
+class Catalog:
+    """All OpenRouter text models, cached on disk and refreshed in the background.
+
+    Models are kept in OpenRouter's weekly popularity order ("pop" rank); each
+    also gets a "fast" rank from OpenRouter's throughput ordering.
+    """
+
+    def __init__(self, cache_dir, key, on_update):
+        self.path = cache_dir / "openrouter-models.json"
+        self.stats_path = cache_dir / "openrouter-stats.json"
+        self.key = key
+        self.on_update = on_update
+        self.models = []
+        self.by_id = {}
+        self._slots = threading.Semaphore(6)
+        try:
+            self.stats = json.loads(self.stats_path.read_text())  # id -> {"tps", "lat", "t"}
+        except (OSError, ValueError):
+            self.stats = {}
+        try:
+            self._set(json.loads(self.path.read_text()))
+            fresh = time.time() - self.path.stat().st_mtime < CATALOG_TTL
+        except (OSError, ValueError, KeyError):
+            fresh = False
+        if not fresh:
+            _background(self._refresh)
+
+    def _set(self, cached):
+        fast = {mid: i for i, mid in enumerate(cached["fast_order"])}
+        self.models = []
+        for i, m in enumerate(cached["data"]):
+            c = _compact(m)
+            if c["text"]:
+                c["pop"] = i + 1
+                c["fast"] = fast.get(c["id"], len(fast))
+                self.models.append(c)
+        self.by_id = {m["id"]: m for m in self.models}
+
+    def _refresh(self):
+        try:
+            popular = _get_json(f"{API}/models?sort=top-weekly")
+            fastest = _get_json(f"{API}/models?sort=throughput-high-to-low")
+        except (OSError, ValueError):
+            return
+        cached = {"data": popular["data"], "fast_order": [m["id"] for m in fastest["data"]]}
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            self.path.write_text(json.dumps(cached))
+        except OSError:
+            pass
+
+        def apply():
+            self._set(cached)
+            self.on_update()
+        _on_main(apply)
+
+    def known_stats(self):
+        return {k: v for k, v in self.stats.items() if "tps" in v}
+
+    def fetch_stats(self, ids, on_stats):
+        """Look up 30-minute throughput/latency for the given models."""
+        now = time.time()
+        for mid in ids:
+            if mid in self.by_id and now - self.stats.get(mid, {}).get("t", 0) > STATS_TTL:
+                self.stats[mid] = {"t": now}  # mark in flight
+                _background(self._fetch_one, mid, on_stats)
+
+    def _fetch_one(self, mid, on_stats):
+        tps = lat = None
+        path = self.by_id[mid].get("details")
+        if path:
+            with self._slots:
+                try:
+                    eps = _get_json("https://openrouter.ai" + path, self.key)["data"]["endpoints"]
+                except (OSError, ValueError, KeyError, TypeError):
+                    eps = []
+            tputs = [t for t in (_num(e.get("throughput_last_30m")) for e in eps) if t]
+            lats = [x for x in (_num(e.get("latency_last_30m")) for e in eps) if x]
+            tps = max(tputs) if tputs else None
+            if lats:
+                lat = min(lats)
+                lat = lat / 1000 if lat > 50 else lat  # tolerate milliseconds
+        entry = {"tps": tps, "lat": lat, "t": time.time()}
+
+        def apply():
+            self.stats[mid] = entry
+            with contextlib.suppress(OSError):
+                self.stats_path.write_text(json.dumps(self.known_stats()))
+            on_stats({mid: entry})
+        _on_main(apply)
+
+
+class ChatStream:
+    """One streamed /chat/completions request.
+
+    Calls on_delta(text) and on_reasoning() while streaming, then exactly one
+    on_done(error, usage), all on the main loop.
+    """
+
+    def __init__(self, key, model, messages, on_delta, on_reasoning, on_done, extra=None):
+        body = {"model": model, "messages": messages, "stream": True,
+                "usage": {"include": True}, **(extra or {})}
+        self.req = urllib.request.Request(
+            f"{API}/chat/completions",
+            data=json.dumps(body).encode(),
+            headers={**HEADERS, "Authorization": f"Bearer {key}",
+                     "Content-Type": "application/json"},
+        )
+        self.on_delta = on_delta
+        self.on_reasoning = on_reasoning
+        self.on_done = on_done
+        self.stopped = False
+        self._resp = None
+        _background(self._run)
+
+    def stop(self):
+        self.stopped = True
+        try:
+            if self._resp:
+                self._resp.close()
+        except OSError:
+            pass
+
+    def _run(self):
+        try:
+            usage = self._stream()
+        except urllib.error.HTTPError as e:
+            return _on_main(self.on_done, _http_error(e), None)
+        except Exception as e:  # network errors, timeouts, or closed by stop()
+            if self.stopped:
+                return _on_main(self.on_done, None, None)
+            return _on_main(self.on_done, f"OpenRouter request failed: {e}", None)
+        _on_main(self.on_done, None, usage)
+
+    def _stream(self):
+        usage = None
+        with urllib.request.urlopen(self.req, timeout=120) as self._resp:
+            for raw in self._resp:
+                if self.stopped:
+                    break
+                line = raw.decode("utf-8", "replace").strip()
+                if not line.startswith("data:"):
+                    continue  # SSE comments / keep-alives
+                data = line[5:].strip()
+                if data == "[DONE]":
+                    break
+                try:
+                    chunk = json.loads(data)
+                except ValueError:
+                    continue
+                if chunk.get("error"):
+                    raise RuntimeError(chunk["error"].get("message", str(chunk["error"])))
+                usage = chunk.get("usage") or usage
+                for choice in chunk.get("choices") or []:
+                    delta = choice.get("delta") or {}
+                    if delta.get("reasoning"):
+                        _on_main(self.on_reasoning)
+                    if delta.get("content"):
+                        _on_main(self.on_delta, delta["content"])
+        return usage
+
+
+def _http_error(e):
+    msg = e.reason
+    with contextlib.suppress(ValueError, AttributeError, OSError):
+        msg = json.load(e).get("error", {}).get("message", msg)
+    hint = {
+        401: " — check openrouter_api_key in ~/.config/quick-llm/config.toml",
+        402: " — out of OpenRouter credits.",
+        429: (" — rate limited. Free models share capacity and are often busy;"
+              " try again in a moment or pick another model."),
+    }.get(e.code, "")
+    return f"OpenRouter {e.code}: {msg}{hint}"

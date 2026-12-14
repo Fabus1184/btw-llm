@@ -1,0 +1,28 @@
+[project]
+name = "quick-llm"
+version = "0.1.0"
+description = "A hotkey-launched GNOME popup for quick questions to Claude (via your subscription) and OpenRouter models"
+readme = "README.md"
+requires-python = ">=3.11"
+authors = [{ name = "Fabian Lippold" }]
+# GTK 4, libadwaita, WebKitGTK 6 and PyGObject come from the system package manager.
+dependencies = ["markdown", "pygments"]
+
+[project.urls]
+Homepage = "https://github.com/Fabus1184/quick-llm"
+
+[project.gui-scripts]
+quick-llm = "quick_llm.app:main"
+
+[tool.setuptools]
+packages = ["quick_llm"]
+
+[tool.setuptools.package-data]
+quick_llm = ["ui.html"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "UP", "SIM", "I"]
