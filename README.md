@@ -6,7 +6,7 @@ A hotkey popup for GNOME: press a shortcut, type a question, get a fast answer
 rendered as Markdown. It uses your **Claude subscription** through the Claude Code
 CLI, and optionally any model on **OpenRouter**.
 
-![Answer with code blocks](docs/screenshot.png)
+![btw-llm open over a terminal on a GNOME desktop](docs/desktop.png)
 
 - **Fast**: a Claude process warms up while you type; Haiku typically starts
   answering in under a second.
@@ -43,7 +43,8 @@ CLI, and optionally any model on **OpenRouter**.
 ```sh
 git clone https://github.com/Fabus1184/btw-llm
 cd btw-llm
-./install.sh '<Super>space'   # any GNOME accelerator; default is <Control><Alt>space
+./install.sh                  # binds Super+B ("b" for btw)
+./install.sh '<Control><Alt>space'   # or any other GNOME accelerator
 ```
 
 This links `~/.local/bin/btw-llm` to the checkout, adds a desktop entry and a

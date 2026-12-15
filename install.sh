@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Install btw-llm for the current user and bind it to a GNOME keyboard shortcut.
 #
-#   ./install.sh                     # shortcut <Control><Alt>space
-#   ./install.sh '<Super>numbersign' # any GNOME accelerator
+#   ./install.sh                       # shortcut Super+B
+#   ./install.sh '<Control><Alt>space' # any GNOME accelerator
 #   ./install.sh --uninstall         # remove launcher, desktop entry and shortcut
 set -euo pipefail
 
@@ -39,7 +39,7 @@ if [ "${1:-}" = "--uninstall" ]; then
   exit 0
 fi
 
-BINDING="${1:-<Control><Alt>space}"
+BINDING="${1:-<Super>b}"
 
 # Dependencies come from the system package manager.
 missing=()
