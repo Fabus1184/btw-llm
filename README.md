@@ -1,29 +1,43 @@
-# btw-llm
+<div align="center">
+
+# 💬 btw-llm
 
 *"Oh, by the way — quick question…"*
 
-A hotkey popup for the Linux desktop: press a shortcut, type a question, get a fast answer
-rendered as Markdown. It talks to Claude through your **Claude subscription**
-(via Claude Code) and to any model on **OpenRouter**. Use either or both.
+[![CI](https://github.com/Fabus1184/btw-llm/actions/workflows/ci.yml/badge.svg)](https://github.com/Fabus1184/btw-llm/actions/workflows/ci.yml)
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
+![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)
+![GTK 4](https://img.shields.io/badge/GTK-4-4A86CF?logo=gtk&logoColor=white)
+![Linux](https://img.shields.io/badge/platform-Linux-FCC624?logo=linux&logoColor=black)
+[![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
+
+A hotkey popup for the Linux desktop: press a shortcut, type a question, get a
+fast answer rendered as Markdown. Talks to Claude through your **Claude
+subscription** (via Claude Code) and to any model on **OpenRouter**. Use either
+or both.
 
 ![btw-llm open over a terminal on a Linux desktop](docs/desktop.png)
 
-- **Fast**: a Claude process warms up while you type; Haiku typically starts
+</div>
+
+## ✨ Features
+
+- ⚡ **Fast** — a Claude process warms up while you type; Haiku typically starts
   answering in under a second.
-- **Markdown answers** with syntax-highlighted, copyable code blocks and tables.
-- **Model picker** with Claude Haiku / Sonnet / Opus plus a search over every
+- 📝 **Markdown answers** with syntax-highlighted, copyable code blocks and tables.
+- 🔀 **Model picker** with Claude Haiku / Sonnet / Opus plus a search over every
   OpenRouter model, ranked by weekly popularity, with price, context size and
   measured speed. Switching models mid-chat keeps the conversation.
-- **Reasoning levels** per model: Claude's low → max, and whatever each
+- 🧠 **Reasoning levels** per model: Claude's low → max, and whatever each
   OpenRouter model supports (off / on / effort levels).
-- **Paste anything**: short plain text lands in the prompt; images, files, long
-  text and formatted text (e.g. from an editor) become attachments.
-- **Nothing in the background**: it starts on the hotkey and exits when closed.
-  Closing discards the conversation; nothing is written to disk except settings.
+- 📋 **Paste anything** — short plain text lands in the prompt; images, files,
+  long text and formatted text (e.g. from an editor) become attachments.
+- 🪶 **Nothing in the background** — it starts on the hotkey and exits when
+  closed. Closing discards the conversation; only settings are kept on disk.
 
-![Model picker](docs/picker.png)
+<p align="center"><img src="docs/picker.png" alt="Model picker" width="640"></p>
 
-## Requirements
+## 📦 Requirements
 
 - Linux with any Wayland or X11 desktop
 - Python 3.11+ with PyGObject, GTK 4, libadwaita and WebKitGTK 6.0 from your
@@ -40,7 +54,7 @@ rendered as Markdown. It talks to Claude through your **Claude subscription**
 | Fedora | `python3-gobject gtk4 libadwaita webkitgtk6.0 pipx` |
 | Debian / Ubuntu | `python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-webkit-6.0 pipx` |
 
-## Install
+## 🚀 Install
 
 ```sh
 pipx install --system-site-packages git+https://github.com/Fabus1184/btw-llm
@@ -62,7 +76,7 @@ python3 -m venv --system-site-packages ~/.local/share/btw-llm/venv
 The command is then `~/.local/share/btw-llm/venv/bin/btw-llm`.
 </details>
 
-## Set up the hotkey
+## ⌨️ Set up the hotkey
 
 btw-llm is meant to be launched from a keyboard shortcut: the first press opens
 it, the next press closes it. Bind any key to the `btw-llm` command in your
@@ -83,7 +97,7 @@ On tiling window managers, make the popup float by matching its app ID
 `io.github.Fabus1184.BtwLLM`, e.g. in Sway:
 `for_window [app_id="io.github.Fabus1184.BtwLLM"] floating enable`.
 
-## Use
+## 🎯 Use
 
 | Key | Action |
 |---|---|
@@ -99,7 +113,7 @@ OpenRouter, use the arrow keys and Enter to pick, and set the reasoning level in
 the bar at the bottom. Your last model and per-model reasoning levels are
 remembered.
 
-## Configure
+## ⚙️ Configure
 
 Everything works without a config file. To change settings, copy
 [`config.example.toml`](config.example.toml) to `~/.config/btw-llm/config.toml`
@@ -109,7 +123,7 @@ the `OPENROUTER_API_KEY` environment variable.
 Using only OpenRouter? Pick a model once in the picker (it's remembered), or set
 a default like `model = "or:deepseek/deepseek-v4.1-flash"` in the config.
 
-## How it works
+## 🔍 How it works
 
 - **Claude** runs as `claude -p` in stream-json mode with all tools, MCP servers,
   user settings and session persistence disabled, so it is a plain chat on your
@@ -123,7 +137,7 @@ a default like `model = "or:deepseek/deepseek-v4.1-flash"` in the config.
 - Settings like the last model, reasoning levels and measured speeds are kept in
   `~/.local/state/btw-llm/state.json`.
 
-## Troubleshooting
+## 🩺 Troubleshooting
 
 - **Window opens off-center**: Wayland doesn't let apps place their own
   windows, so the desktop decides. On GNOME,
@@ -132,15 +146,18 @@ a default like `model = "or:deepseek/deepseek-v4.1-flash"` in the config.
 - **Debugging the UI**: `BTW_DEBUG=1 btw-llm` enables the WebKit inspector
   (right-click → Inspect).
 
-## Development
+## 🛠️ Development
 
 ```sh
 python3 -m venv --system-site-packages .venv
-.venv/bin/pip install -e .
-.venv/bin/btw-llm
+.venv/bin/pip install -e ".[dev]"
+.venv/bin/btw-llm          # run it
+.venv/bin/pytest           # tests
+.venv/bin/ruff check .     # lint
 ```
 
-Lint with `ruff check` (configured in `pyproject.toml`).
+CI runs the tests and lint on every push, builds the package and starts the app
+headless.
 
 ```
 btw_llm/
@@ -151,8 +168,9 @@ btw_llm/
   render.py      Markdown → HTML
   config.py      config, state, paths
   ui.html        the whole UI (HTML/CSS/JS)
+tests/           pytest suite
 ```
 
-## License
+## 📄 License
 
 [GPL-3.0-or-later](LICENSE)
