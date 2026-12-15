@@ -70,6 +70,7 @@ def _compact(m):
         "details": (m.get("links") or {}).get("details"),
         "text": "text" in (arch.get("output_modalities") or ["text"]),
         "img": "image" in (arch.get("input_modalities") or []),
+        "tools": "tools" in (m.get("supported_parameters") or []),
         # Reasoning options: the levels the model supports, or just on/off.
         "reasoning": r and {
             "efforts": r.get("supported_efforts") or [],
@@ -77,6 +78,9 @@ def _compact(m):
             "default": r.get("default_effort"),
         },
     }
+
+
+WEB_SEARCH_TOOL = {"type": "openrouter:web_search"}
 
 
 def reasoning_params(model_info, effort):
@@ -184,13 +188,15 @@ class Catalog:
 
 
 class ChatStream:
-    """One streamed /chat/completions request.
+    """One streamed /chat/completions request (one round of a tool loop).
 
-    Calls on_delta(text) and on_reasoning() while streaming, then exactly one
-    on_done(error, usage), all on the main loop.
+    While streaming it calls on_delta(text), on_reasoning() and on_sources(list of
+    {url, title}) for web-search citations; then exactly one on_done(error, usage,
+    tool_calls), where tool_calls are the function calls the model wants run
+    ([{id, name, arguments}], arguments still a JSON string). All on the main loop.
     """
 
-    def __init__(self, key, model, messages, on_delta, on_reasoning, on_done, extra=None):
+    def __init__(self, key, model, messages, on_delta, on_reasoning, on_sources, on_done, extra=None):
         body = {"model": model, "messages": messages, "stream": True,
                 "usage": {"include": True}, **(extra or {})}
         self.req = urllib.request.Request(
@@ -201,7 +207,9 @@ class ChatStream:
         )
         self.on_delta = on_delta
         self.on_reasoning = on_reasoning
+        self.on_sources = on_sources
         self.on_done = on_done
+        self.calls = {}  # index -> {"id", "name", "arguments"}
         self.stopped = False
         self._resp = None
         _background(self._run)
@@ -218,12 +226,13 @@ class ChatStream:
         try:
             usage = self._stream()
         except urllib.error.HTTPError as e:
-            return _on_main(self.on_done, _http_error(e), None)
+            return _on_main(self.on_done, _http_error(e), None, [])
         except Exception as e:  # network errors, timeouts, or closed by stop()
             if self.stopped:
-                return _on_main(self.on_done, None, None)
-            return _on_main(self.on_done, f"OpenRouter request failed: {e}", None)
-        _on_main(self.on_done, None, usage)
+                return _on_main(self.on_done, None, None, [])
+            return _on_main(self.on_done, f"OpenRouter request failed: {e}", None, [])
+        calls = [] if self.stopped else [self.calls[i] for i in sorted(self.calls)]
+        _on_main(self.on_done, None, usage, calls)
 
     def _stream(self):
         usage = None
@@ -248,8 +257,21 @@ class ChatStream:
                     delta = choice.get("delta") or {}
                     if delta.get("reasoning"):
                         _on_main(self.on_reasoning)
+                    if delta.get("annotations"):
+                        sources = [{"url": a["url_citation"].get("url", ""),
+                                    "title": a["url_citation"].get("title", "")}
+                                   for a in delta["annotations"] if a.get("type") == "url_citation"]
+                        if sources:
+                            _on_main(self.on_sources, sources)
                     if delta.get("content"):
                         _on_main(self.on_delta, delta["content"])
+                    for tc in delta.get("tool_calls") or []:
+                        call = self.calls.setdefault(tc.get("index", 0),
+                                                     {"id": "", "name": "", "arguments": ""})
+                        call["id"] = tc.get("id") or call["id"]
+                        fn = tc.get("function") or {}
+                        call["name"] = fn.get("name") or call["name"]
+                        call["arguments"] += fn.get("arguments") or ""
         return usage
 
 

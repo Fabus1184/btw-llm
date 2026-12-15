@@ -30,6 +30,8 @@ or both.
   measured speed. Switching models mid-chat keeps the conversation.
 - 🧠 **Reasoning levels** per model: Claude's low → max, and whatever each
   OpenRouter model supports (off / on / effort levels).
+- 🛠️ **Tools** — web search, an exact calculator (qalc) and sandboxed Python,
+  shown inline as the model uses them. Toggle each in the footer.
 - 📋 **Paste anything** — short plain text lands in the prompt; images, files,
   long text and formatted text (e.g. from an editor) become attachments.
 - 🪶 **Nothing in the background** — it starts on the hotkey and exits when
@@ -53,6 +55,12 @@ or both.
 | Arch | `python-gobject gtk4 libadwaita webkitgtk-6.0 python-pipx` |
 | Fedora | `python3-gobject gtk4 libadwaita webkitgtk6.0 pipx` |
 | Debian / Ubuntu | `python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-webkit-6.0 pipx` |
+
+| Distro | Optional, for the calculator and Python tools |
+|---|---|
+| Arch | `libqalculate bubblewrap` |
+| Fedora | `qalculate bubblewrap` |
+| Debian / Ubuntu | `qalc bubblewrap` |
 
 ## 🚀 Install
 
@@ -96,6 +104,27 @@ Use the full path, since shortcut daemons often don't search `~/.local/bin`;
 On tiling window managers, make the popup float by matching its app ID
 `io.github.Fabus1184.BtwLLM`, e.g. in Sway:
 `for_window [app_id="io.github.Fabus1184.BtwLLM"] floating enable`.
+
+## 🧰 Tools
+
+Models can call tools on their own when a question needs them. Each call shows
+up in the answer as a small block (🔍 search query and sources, 🧮 the
+calculation, 🐍 the code and its output) that expands for details. Switch tools
+on or off with the chips in the footer; the choice is remembered.
+
+| Tool | What it does | Needs |
+|---|---|---|
+| 🔍 **Web** | Searches the web for current or niche facts | Claude: Claude Code's built-in WebSearch (counts toward your subscription). OpenRouter: the `openrouter:web_search` server tool, about $0.007 per search |
+| 🧮 **Calc** | Exact math, unit and currency conversions via [qalc](https://qalculate.github.io/) | `qalc` |
+| 🐍 **Python** | Runs Python for real computation | `bwrap` ([bubblewrap](https://github.com/containers/bubblewrap)) |
+
+Python runs in a bubblewrap sandbox: no network, no access to your home or any
+user files, a read-only system, a throwaway `/tmp`, a 20 s time limit and memory
+caps. That matters because a model that just read a web page shouldn't be able
+to touch your machine. Tools whose program isn't installed are hidden.
+
+OpenRouter models get tools only if they support tool calling. Claude gets the
+local tools through a small built-in MCP server (`python -m btw_llm.mcp`).
 
 ## 🎯 Use
 
@@ -167,6 +196,8 @@ btw_llm/
   content.py     attachments and message formats
   render.py      Markdown → HTML
   config.py      config, state, paths
+  tools.py       local tools (calculator, sandboxed Python)
+  mcp.py         MCP server exposing them to Claude Code
   ui.html        the whole UI (HTML/CSS/JS)
 tests/           pytest suite
 ```

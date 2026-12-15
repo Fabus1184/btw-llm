@@ -5,6 +5,8 @@ text/image blocks) and converted for OpenRouter's OpenAI-style API on send.
 """
 
 import base64
+import json
+import re
 
 from gi.repository import GdkPixbuf
 
@@ -108,3 +110,23 @@ def transcript(history):
         lines.append(f"{who}: {flatten(m['content'])}\n")
     lines.append("---\n\n")
     return "\n".join(lines)
+
+
+_LINKS_RE = re.compile(r"Links:\s*(\[.*?\])\s*(?:\n|$)", re.S)
+
+
+def search_links(text):
+    """Source links from a Claude Code WebSearch result ("Links: [{title, url}, ...]")."""
+    links = []
+    for m in _LINKS_RE.finditer(text or ""):
+        try:
+            links += [{"url": x.get("url", ""), "title": x.get("title", "")}
+                      for x in json.loads(m.group(1)) if isinstance(x, dict)]
+        except ValueError:
+            continue
+    seen, unique = set(), []
+    for link in links:
+        if link["url"] and link["url"] not in seen:
+            seen.add(link["url"])
+            unique.append(link)
+    return unique

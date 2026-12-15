@@ -49,3 +49,68 @@ def pygments_css():
     dark = HtmlFormatter(style="github-dark").get_style_defs(".dark .code pre")
     light = HtmlFormatter(style="default").get_style_defs(".light .code pre")
     return dark + "\n" + light
+
+
+# ---- tool calls
+
+TOOL_META = {  # icon, while running, when done
+    "web": ("🔍", "Searching the web", "Searched the web"),
+    "calculator": ("🧮", "Calculating", "Calculated"),
+    "python": ("🐍", "Running Python", "Ran Python"),
+}
+_PY_FORMATTER = HtmlFormatter(nowrap=True)
+
+
+def render_answer(parts):
+    """An answer is a list of {"type": "text", "md"} and {"type": "tool", ...} parts."""
+    return "".join(render_markdown(p["md"]) if p["type"] == "text" else render_tool(p) for p in parts)
+
+
+def _link(src):
+    url = src.get("url", "")
+    if not url.startswith(("http://", "https://")):
+        return ""
+    title = src.get("title") or url
+    host = url.split("/")[2].removeprefix("www.")
+    return (f'<li><a href="{html.escape(url)}">{html.escape(title)}</a>'
+            f' <span class="host">{html.escape(host)}</span></li>')
+
+
+def render_tool(p):
+    tool, status, args = p["tool"], p["status"], p.get("input") or {}
+    icon, running, done = TOOL_META.get(p["tool"], ("🛠️", f"Using {p['name']}", f"Used {p['name']}"))
+    label = {"running": running + "…", "error": done + " (failed)"}.get(status, done)
+    detail, body = "", ""
+    result = p.get("result") or ""
+    if tool == "web":
+        if args.get("query"):
+            detail = f'“{html.escape(args["query"])}”'
+        sources = [s for s in p.get("sources") or [] if s.get("url", "").startswith(("http://", "https://"))]
+        if sources:
+            detail += f' <span class="muted">· {len(sources)} source{"s" * (len(sources) != 1)}</span>'
+            body = '<ul class="sources">' + "".join(_link(s) for s in sources[:12]) + "</ul>"
+    elif tool == "calculator":
+        expr = html.escape(args.get("expression", ""))
+        detail = f"<code>{expr}</code>"
+        if result and status == "done":
+            detail += f' = <code class="result">{html.escape(result)}</code>'
+    elif tool == "python":
+        code = args.get("code", "")
+        lines = code.count("\n") + 1 if code else 0
+        detail = f'<span class="muted">{lines} line{"s" * (lines != 1)}</span>' if code else ""
+        if code:
+            body = ('<div class="code"><div class="code-h"><span>python</span>'
+                    '<button class="copy" data-copy="code">Copy</button></div>'
+                    f"<pre><code>{highlight(code, get_lexer_by_name('python'), _PY_FORMATTER)}"
+                    "</code></pre></div>")
+    else:
+        detail = f"<code>{html.escape(str(args))[:200]}</code>" if args else ""
+    if result and (tool not in ("web", "calculator") or status == "error"):
+        body += f'<pre class="out">{html.escape(result[:4000])}</pre>'
+    spin = '<span class="spin"></span>' if status == "running" else ""
+    tag = "details" if body else "div"
+    summary = (f'<span class="ti">{icon}</span>{spin}<span class="tl">{label}</span>'
+               f'<span class="td">{detail}</span>')
+    head = f"<summary>{summary}</summary>" if body else f'<div class="tool-head">{summary}</div>'
+    return (f'<{tag} class="tool {status}" data-tid="{html.escape(p["id"])}">{head}'
+            f'{f"<div class=tool-body>{body}</div>" if body else ""}</{tag}>')

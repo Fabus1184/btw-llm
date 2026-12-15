@@ -235,8 +235,49 @@ kbd {
 #effort-row .chip { padding: 2px 8px; }
 #menu .sep { height: 1px; background: var(--line); margin: 2px 0; }
 .meta { font-size: 11.5px; color: var(--muted); align-self: center; margin-left: 6px; }
+
+/* ---- tool calls inside answers */
+.tool {
+  margin: 0 0 .75em; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--faint); font-size: 13px; overflow: hidden;
+}
+.tool > summary, .tool .tool-head {
+  display: flex; align-items: center; gap: 8px; padding: 6px 11px; cursor: default;
+  list-style: none; color: var(--muted); min-width: 0;
+}
+.tool > summary { cursor: pointer; }
+.tool > summary::-webkit-details-marker { display: none; }
+.tool > summary::after { content: "›"; margin-left: auto; transition: transform .15s; opacity: .7; }
+.tool[open] > summary::after { transform: rotate(90deg); }
+.tool .ti { flex: none; }
+.tool .tl { flex: none; color: var(--fg); font-weight: 600; }
+.tool .td { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tool .td code { font-size: 12px; }
+.tool .td .result { color: var(--fg); }
+.tool .muted { color: var(--muted); }
+.tool.error .tl { color: var(--err); }
+.tool-body { padding: 4px 11px 10px; border-top: 1px solid var(--line); }
+.tool-body .code { margin: 8px 0 0; }
+.tool-body .out {
+  margin: 8px 0 0; padding: 8px 10px; border-radius: 8px; background: var(--code-bg);
+  font: 12.5px/1.5 "JetBrains Mono", ui-monospace, monospace; white-space: pre-wrap;
+  max-height: 260px; overflow: auto;
+}
+.tool .sources { margin: 6px 0 0; padding-left: 18px; }
+.tool .sources li { margin: 2px 0; }
+.tool .sources .host { color: var(--muted); font-size: 11.5px; margin-left: 4px; }
+.spin {
+  flex: none; width: 11px; height: 11px; border-radius: 50%;
+  border: 2px solid var(--line); border-top-color: var(--accent); animation: spin .8s linear infinite;
+}
+
+/* ---- tool toggles in the footer */
+#tools { display: flex; gap: 6px; align-items: center; }
+#tools .chip { padding: 2px 9px; }
+#tools.unsupported .chip { opacity: .45; }
 #hints span { margin-left: 12px; }
 #stop { display: none; }
+#foot-left { display: flex; gap: 10px; align-items: center; }
 .busy-ui #stop { display: inline-block; }
 
 /*PYGMENTS*/
@@ -287,7 +328,7 @@ kbd {
     </div>
   </div>
   <div id="foot">
-    <div><button id="stop" class="copy" title="Stop generating">■ Stop</button></div>
+    <div id="foot-left"><div id="tools"></div><button id="stop" class="copy" title="Stop generating">■ Stop</button></div>
     <div id="hints"><span>Esc close</span><span>Ctrl+N new</span><span>Ctrl+Shift+C copy</span></div>
   </div>
 </div>
@@ -314,18 +355,41 @@ function focusInput() { q.focus(); q.select(); }
 function setTheme(dark) { document.documentElement.className = dark ? "dark" : "light"; }
 // State pushed from Python (setStatus / setCatalog / setStats).
 let claude = [], catalog = [], byId = {}, recent = [], speed = {}, stats = {}, hasKey = false, hasClaude = true;
-let efforts = {}, claudeEfforts = [];
+let efforts = {}, claudeEfforts = [], toolState = {available: [], enabled: [], supported: true};
 let current = "", active = -1, opts = [], freeOnly = false, sortBy = "popular";
 const menu = $("#menu"), pill = $("#model"), orQ = $("#or-q"), orList = $("#or-list");
 
 function setStatus(model, isBusy, info) {
   busy = isBusy; current = model;
-  if (info) ({claude, recent, speed, hasClaude, hasKey, effort: efforts, claudeEfforts} = info);
+  if (info) ({claude, recent, speed, hasClaude, hasKey, effort: efforts, claudeEfforts, tools: toolState} = info);
+  renderTools();
   updatePill();
   $("#spark").classList.toggle("busy", busy);
   document.body.classList.toggle("busy-ui", busy);
   renderMenu();
 }
+const TOOL_LABELS = {
+  web: ["🔍 Web", "Web search"],
+  calculator: ["🧮 Calc", "Calculator (qalc): exact math and unit conversions"],
+  python: ["🐍 Python", "Run Python in a sandbox (no network, no access to your files)"],
+};
+function renderTools() {
+  const box = $("#tools");
+  box.innerHTML = "";
+  box.classList.toggle("unsupported", !toolState.supported);
+  for (const id of toolState.available) {
+    const [label, desc] = TOOL_LABELS[id] || [id, id];
+    const b = document.createElement("button");
+    const on = toolState.enabled.includes(id);
+    b.className = "chip" + (on ? " on" : "");
+    b.dataset.tool = id;
+    b.textContent = label;
+    b.title = (toolState.supported ? desc + (on ? " · on" : " · off")
+               : "This model can't use tools");
+    box.append(b);
+  }
+}
+
 function setCatalog(list) {
   catalog = list; byId = Object.fromEntries(list.map(m => [m.id, m]));
   updatePill();
@@ -609,11 +673,13 @@ function addTurn(id, text, atts) {
 function setAnswer(id, html, md, done) {
   const t = document.getElementById("t-" + id); if (!t) return;
   const ans = t.querySelector(".answer");
+  const open = new Set([...ans.querySelectorAll("details.tool[open]")].map(d => d.dataset.tid));
   ans.innerHTML = html || (done ? "" : '<span class="thinking cursor"></span>');
+  ans.querySelectorAll("details.tool").forEach(d => { if (open.has(d.dataset.tid)) d.open = true; });
   t.dataset.md = md;
   if (!done) {
     const last = ans.lastElementChild;
-    const tgt = last && !last.classList.contains("code") ? (last.matches("ul,ol") ? last.lastElementChild || last : last) : null;
+    const tgt = last && !last.matches(".code, .tool") ? (last.matches("ul,ol") ? last.lastElementChild || last : last) : null;
     if (tgt) tgt.classList.add("cursor");
   } else {
     t.classList.remove("streaming");
@@ -670,6 +736,8 @@ document.addEventListener("click", e => {
   if (opt) { pick(opt.dataset.ref); return; }
   if (menuOpen() && !e.target.closest("#menu")) closeMenu();
   if (e.target.closest("#stop")) { post({type: "stop"}); return; }
+  const tb = e.target.closest("#tools [data-tool]");
+  if (tb) { post({type: "toggle-tool", tool: tb.dataset.tool}); q.focus(); return; }
 });
 
 document.addEventListener("keydown", e => {

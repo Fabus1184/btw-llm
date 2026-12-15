@@ -9,14 +9,15 @@ import json
 import os
 import shutil
 import sys
+import threading
 import uuid
 from pathlib import Path
 
 from gi.repository import Adw, Gdk, GdkPixbuf, Gio, GLib, Gtk, WebKit
 
-from . import claude, content, openrouter
+from . import claude, content, openrouter, tools
 from .config import APP_ID, CACHE_DIR, load_config, load_state, model_ref, save_state
-from .render import pygments_css, render_markdown
+from .render import pygments_css, render_answer
 
 UI_PAGE = Path(__file__).resolve().parent / "ui.html"
 DEBUG = bool(os.environ.get("BTW_DEBUG"))
@@ -54,7 +55,11 @@ class BtwLLM(Adw.Application):
     def reset_turn(self):
         self.busy = False
         self.answer_id = None
-        self.answer_md = ""
+        self.parts = []  # the answer: {"type": "text", "md"} and {"type": "tool", ...}
+        self.blocks = {}  # streaming claude tool_use blocks by index
+        self.round_text = ""
+        self.used_tools = False
+        self.turn_cost = 0
         self.render_source = 0
         self.turn_content = ""
         self.turn_model = None
@@ -166,12 +171,16 @@ class BtwLLM(Adw.Application):
             "recent": self.state.get("recent_or", []),
             "speed": self.state.get("speed", {}),
             "effort": self.state.get("effort", {}),
+            "tools": {"available": tools.available_ids(), "enabled": self.enabled_tools(),
+                      "supported": self.model.startswith("claude:") or bool(
+                          (self.catalog and self.catalog.by_id.get(self.model[3:]) or {}).get("tools"))},
         })
 
     def push_catalog(self):
         if self.catalog:
             self.call("setCatalog", self.catalog.models)
             self.call("setStats", self.catalog.known_stats())
+            self.push_status()  # tool support of the current model may be known now
 
     def on_js_message(self, ucm, value):
         try:
@@ -197,6 +206,8 @@ class BtwLLM(Adw.Application):
             self.attachments = [a for a in self.attachments if a["id"] != msg.get("id")]
         elif kind == "set-model":
             self.set_model(msg.get("model", ""))
+        elif kind == "toggle-tool":
+            self.toggle_tool(msg.get("tool", ""))
         elif kind == "set-effort":
             self.set_effort(msg.get("model", ""), msg.get("effort", ""))
         elif kind == "stats" and self.catalog:
@@ -279,6 +290,30 @@ class BtwLLM(Adw.Application):
     def claude_effort(self):
         return self.effort_for("claude:" + self.claude_model)
 
+    def enabled_tools(self):
+        """Tool ids the user has switched on (all available ones by default)."""
+        available = tools.available_ids()
+        chosen = self.state.get("tools")
+        return [t for t in available if chosen is None or t in chosen]
+
+    def toggle_tool(self, tool_id):
+        enabled = self.enabled_tools()
+        enabled = [t for t in enabled if t != tool_id] if tool_id in enabled else [*enabled, tool_id]
+        self.state["tools"] = enabled
+        save_state(self.state)
+        self.refresh_session()
+        self.push_status()
+
+    def refresh_session(self):
+        """Restart the warm claude process if its launch flags no longer match.
+
+        The CLI takes effort and tools at launch; the new process gets the
+        conversation so far replayed with the next question.
+        """
+        s = self.session
+        if s and not self.busy and (s.effort != self.claude_effort() or s.tool_ids != self.enabled_tools()):
+            self.new_session()
+
     def set_model(self, ref):
         provider, _, mid = ref.partition(":")
         if ref == self.model:
@@ -298,15 +333,14 @@ class BtwLLM(Adw.Application):
             self.state["recent_or"] = [mid, *recent][:8]
         else:
             self.claude_model = mid
-            # Switch in place so the conversation keeps its context; a different
-            # reasoning level needs a fresh process (see send_claude).
+            # Switch in place so the conversation keeps its context.
             if self.session and self.session.alive and self.session.effort == self.claude_effort():
                 try:
                     self.session.set_model(mid)
                 except GLib.Error:
                     self.new_session()
-            elif not self.busy:
-                self.new_session()
+            else:
+                self.refresh_session()
         save_state(self.state)
         self.push_status()
 
@@ -317,11 +351,8 @@ class BtwLLM(Adw.Application):
         else:
             efforts.pop(ref, None)
         save_state(self.state)
-        # The CLI takes the effort at launch, so restart the warm process now;
-        # it gets the conversation so far replayed with the next question.
-        if (ref == "claude:" + self.claude_model and self.session and not self.busy
-                and self.session.effort != self.claude_effort()):
-            self.new_session()
+        if ref == "claude:" + self.claude_model:
+            self.refresh_session()
         self.push_status()
 
     # ---- conversation
@@ -334,9 +365,9 @@ class BtwLLM(Adw.Application):
             return
         try:
             self.session = claude.ClaudeSession(self.cfg, self.claude_model, self.claude_effort(),
-                                                self.on_claude_event, self.on_claude_exit)
+                                                self.enabled_tools(), self.on_claude_event,
+                                                self.on_claude_exit)
         except GLib.Error as e:
-            self.session = None
             self.call("showError", f"Could not start `{self.cfg['claude_path']}`: {e.message}")
 
     def new_chat(self):
@@ -374,13 +405,12 @@ class BtwLLM(Adw.Application):
                 name = info["name"].split(": ", 1)[-1]
                 return self.call("flashError", f"{name} can't read images — pick a model with image input.")
         self.attachments = []
+        self.reset_turn()
         self.busy = True
         self.answer_id = uuid.uuid4().hex[:8]
-        self.answer_md = ""
-        self.thinking = False
         self.turn_content = content.user_content(text, atts)
         self.turn_model = self.model
-        self.t_send, self.t_first = _now(), 0
+        self.t_send = _now()
         self.call("addTurn", self.answer_id, text, [content.summary(a) for a in atts])
         self.push_status()
         if self.model.startswith("or:"):
@@ -390,10 +420,10 @@ class BtwLLM(Adw.Application):
 
     def send_claude(self, message):
         s = self.session
-        # A fresh process if it died, runs at another reasoning level, or missed
-        # turns that other models answered after it had started talking.
+        # A fresh process if it died, runs with other flags, or missed turns that
+        # other models answered after it had started talking.
         if (not s or not s.alive or s.effort != self.claude_effort()
-                or 0 < s.synced < len(self.history)):
+                or s.tool_ids != self.enabled_tools() or 0 < s.synced < len(self.history)):
             self.new_session()
             s = self.session
             if not s:
@@ -414,6 +444,10 @@ class BtwLLM(Adw.Application):
         except GLib.Error as e:
             self.finish_turn(error=f"Failed to talk to claude: {e.message}")
 
+    # ---- OpenRouter: streaming with a local tool loop
+
+    MAX_TOOL_ROUNDS = 8
+
     def send_openrouter(self, message):
         key = self.cfg["openrouter_api_key"]
         if not key:
@@ -422,53 +456,143 @@ class BtwLLM(Adw.Application):
                 "(or OPENROUTER_API_KEY)."))
         mid = self.model[3:]
         info = self.catalog.by_id.get(mid) if self.catalog else None
+        enabled = self.enabled_tools() if (info or {}).get("tools") else []
+        specs = tools.openai_specs(enabled)
+        if "web" in enabled:
+            specs.append(openrouter.WEB_SEARCH_TOOL)
+        system = self.cfg["system_prompt"] + (tools.TOOLS_PROMPT if specs else "")
         messages = [
-            {"role": "system", "content": self.cfg["system_prompt"]},
+            {"role": "system", "content": system},
             *({"role": m["role"], "content": content.to_openai(m["content"])} for m in self.history),
             {"role": "user", "content": content.to_openai(message)},
         ]
         extra = {**self.cfg["openrouter_extra"],
                  **openrouter.reasoning_params(info, self.effort_for(self.model))}
+        if specs:
+            extra["tools"] = specs
+        self.or_round(key, mid, messages, extra, 0)
+
+    def or_round(self, key, mid, messages, extra, round_no):
+        turn = self.answer_id
+        self.round_text = ""
         stream = None
 
-        def done(err, usage):
-            if stream is self.stream:  # ignore streams that were stopped or replaced
-                self.stream = None
-                self.finish_turn(error=err, usage=usage)
+        def done(err, usage, calls):
+            if stream is not self.stream:  # stopped or replaced
+                return
+            self.stream = None
+            self.turn_cost += (usage or {}).get("cost") or 0
+            if err or not calls or round_no >= self.MAX_TOOL_ROUNDS:
+                return self.finish_turn(error=err, usage=usage)
+            messages.append({"role": "assistant", "content": self.round_text or None, "tool_calls": [
+                {"id": c["id"], "type": "function",
+                 "function": {"name": c["name"], "arguments": c["arguments"] or "{}"}} for c in calls]})
+            self.run_local_tools(turn, calls, lambda results: (
+                messages.extend({"role": "tool", "tool_call_id": cid, "content": text}
+                                for cid, text in results),
+                self.or_round(key, mid, messages, extra, round_no + 1)))
 
         stream = self.stream = openrouter.ChatStream(
-            key, mid, messages, self.on_delta, self.on_reasoning, done, extra)
+            key, mid, messages, self.on_delta, self.on_reasoning, self.on_web_sources, done, extra)
+
+    def run_local_tools(self, turn, calls, then):
+        """Run the model's tool calls off the main thread, then continue with the results."""
+        for c in calls:
+            try:
+                args = json.loads(c["arguments"] or "{}")
+            except ValueError:
+                args = {}
+            c["args"] = args
+            self.tool_started(c["id"], c["name"], args)
+
+        def work():
+            results = [(c, *tools.run_tool(c["name"], c["args"])) for c in calls]
+            GLib.idle_add(lambda: (finish(results), False)[1])
+
+        def finish(results):
+            if not self.busy or self.answer_id != turn:
+                return  # stopped meanwhile
+            for c, text, is_error in results:
+                self.tool_finished(c["id"], text, is_error)
+            then([(c["id"], text) for c, text, _ in results])
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def on_web_sources(self, sources):
+        """OpenRouter's server-side web search only shows up as citations."""
+        if not self.busy:
+            return
+        self.used_tools = True
+        web = next((p for p in self.parts if p["type"] == "tool" and p.get("round_web") == self.answer_id
+                    and p["tool"] == "web"), None)
+        if not web:
+            web = {"type": "tool", "id": uuid.uuid4().hex[:8], "tool": "web", "name": "web_search",
+                   "status": "done", "input": {}, "sources": [], "round_web": self.answer_id}
+            # Put it before the text it informs.
+            at = len(self.parts) - 1 if self.parts and self.parts[-1]["type"] == "text" else len(self.parts)
+            self.parts.insert(at, web)
+        known = {s["url"] for s in web["sources"]}
+        web["sources"] += [s for s in sources if s["url"] not in known]
+        self.queue_render()
+
+    # ---- Claude events
 
     def on_claude_event(self, ev):
         kind = ev.get("type")
         if kind == "stream_event":
-            e = ev.get("event", {})
-            if e.get("type") == "content_block_delta":
-                delta = e.get("delta", {})
-                if delta.get("type") == "text_delta":
-                    self.on_delta(delta.get("text", ""))
-                elif delta.get("type") == "thinking_delta":
-                    self.on_reasoning()
-            elif e.get("type") == "content_block_start" and self.answer_md:
-                if e.get("content_block", {}).get("type") == "text":
-                    self.answer_md += "\n\n"
-        elif kind == "assistant" and self.busy and not self.answer_md:
+            self.on_claude_stream(ev.get("event", {}))
+        elif kind == "user" and self.busy:
+            # Tool results come back as a user message.
+            for block in ev.get("message", {}).get("content", []):
+                if isinstance(block, dict) and block.get("type") == "tool_result":
+                    self.tool_finished(block.get("tool_use_id"), _result_text(block.get("content")),
+                                       bool(block.get("is_error")))
+        elif kind == "assistant" and self.busy and not self.parts:
             # Non-streamed text, e.g. CLI-side errors like auth problems.
-            parts = ev.get("message", {}).get("content", [])
-            text = "".join(p.get("text", "") for p in parts if p.get("type") == "text")
+            blocks = ev.get("message", {}).get("content", [])
+            text = "".join(b.get("text", "") for b in blocks if b.get("type") == "text")
             if text:
-                self.answer_md = text
-                self.queue_render()
+                self.on_delta(text)
         elif kind == "result" and self.busy and self.turn_model.startswith("claude:"):
             err = None
             if ev.get("is_error"):
                 err = ev.get("result") or ", ".join(ev.get("errors") or []) or ev.get("subtype")
-                if err == self.answer_md:
+                if err == self.answer_text():
                     err = None
             self.finish_turn(error=err, interrupted=ev.get("subtype") == "error_during_execution",
                              usage=ev.get("usage"))
             if self.session:
                 self.session.synced = len(self.history)
+
+    def on_claude_stream(self, e):
+        kind, index = e.get("type"), e.get("index")
+        if kind == "message_start":
+            self.blocks = {}
+        elif kind == "content_block_start":
+            block = e.get("content_block", {})
+            if block.get("type") == "tool_use":
+                self.blocks[index] = {"id": block.get("id"), "json": ""}
+                self.tool_started(block.get("id"), block.get("name", ""), {})
+            elif block.get("type") == "text" and self.parts and self.parts[-1]["type"] == "text":
+                self.parts[-1]["md"] += "\n\n"
+        elif kind == "content_block_delta":
+            delta = e.get("delta", {})
+            if delta.get("type") == "text_delta":
+                self.on_delta(delta.get("text", ""))
+            elif delta.get("type") == "thinking_delta":
+                self.on_reasoning()
+            elif delta.get("type") == "input_json_delta" and index in self.blocks:
+                self.blocks[index]["json"] += delta.get("partial_json", "")
+        elif kind == "content_block_stop" and index in self.blocks:
+            block = self.blocks.pop(index)
+            try:
+                args = json.loads(block["json"] or "{}")
+            except ValueError:
+                args = {}
+            part = self.find_tool(block["id"])
+            if part:
+                part["input"] = args
+                self.queue_render()
 
     def on_claude_exit(self, session, stderr):
         if session is not self.session:
@@ -479,8 +603,36 @@ class BtwLLM(Adw.Application):
         # Respawn quietly so the next question is fast.
         GLib.timeout_add(500, lambda: (self.session is None and self.new_session(), False)[1])
 
+    # ---- answer parts (text and tool calls), shared by both backends
+
+    def answer_text(self):
+        return "\n\n".join(p["md"].strip() for p in self.parts if p["type"] == "text" and p["md"].strip())
+
+    def find_tool(self, tid):
+        return next((p for p in self.parts if p["type"] == "tool" and p["id"] == tid), None)
+
+    def tool_started(self, tid, name, args):
+        if not self.busy:
+            return
+        self.used_tools = True
+        tool = claude.tool_id(name) if self.turn_model.startswith("claude:") else name
+        self.parts.append({"type": "tool", "id": tid or uuid.uuid4().hex[:8], "tool": tool,
+                           "name": name, "status": "running", "input": args})
+        self.queue_render()
+
+    def tool_finished(self, tid, text, is_error):
+        part = self.find_tool(tid)
+        if not part:
+            return
+        part["status"] = "error" if is_error else "done"
+        part["result"] = text
+        if part["tool"] == "web":
+            part["sources"] = content.search_links(text)
+            part["result"] = ""
+        self.queue_render()
+
     def on_reasoning(self):
-        if self.busy and not self.thinking and not self.answer_md:
+        if self.busy and not self.thinking and not self.parts:
             self.thinking = True
             self.call("setThinking", self.answer_id)
 
@@ -489,7 +641,10 @@ class BtwLLM(Adw.Application):
             return
         if not self.t_first:
             self.t_first = _now()
-        self.answer_md += text
+        if not self.parts or self.parts[-1]["type"] != "text":
+            self.parts.append({"type": "text", "md": ""})
+        self.parts[-1]["md"] += text
+        self.round_text += text
         self.queue_render()
 
     def queue_render(self):
@@ -503,21 +658,26 @@ class BtwLLM(Adw.Application):
                 GLib.source_remove(self.render_source)
             self.render_source = 0
         if self.answer_id:
-            self.call("setAnswer", self.answer_id, render_markdown(self.answer_md), self.answer_md, done)
+            self.call("setAnswer", self.answer_id, render_answer(self.parts), self.answer_text(), done)
         return False
 
     def finish_turn(self, error=None, interrupted=False, usage=None):
         if not self.busy:
             return
+        for p in self.parts:  # tools cut off by a stop or error
+            if p["type"] == "tool" and p["status"] == "running":
+                p["status"] = "error"
         self.flush_render(done=True)
         if error and not interrupted:
             self.call("showError", str(error), self.answer_id)
-        if self.answer_md:
+        answer = self.answer_text()
+        if answer:
             self.history += [{"role": "user", "content": self.turn_content},
-                             {"role": "assistant", "content": self.answer_md}]
-        meta = self.record_speed(usage) if not (error or interrupted) else {}
-        if usage and usage.get("cost") is not None and self.turn_model.startswith("or:"):
-            meta["cost"] = usage["cost"]
+                             {"role": "assistant", "content": answer}]
+        # Tool calls make timings meaningless as a model speed.
+        meta = self.record_speed(usage) if not (error or interrupted or self.used_tools) else {}
+        if self.turn_model.startswith("or:") and (self.turn_cost or (usage or {}).get("cost") is not None):
+            meta["cost"] = self.turn_cost
         if meta:
             self.call("setMeta", self.answer_id, meta)
         self.busy = False
@@ -529,7 +689,8 @@ class BtwLLM(Adw.Application):
             return {}
         usage = usage or {}
         ttft = self.t_first - self.t_send
-        tokens = usage.get("completion_tokens") or usage.get("output_tokens") or len(self.answer_md) / 4
+        tokens = (usage.get("completion_tokens") or usage.get("output_tokens")
+                  or len(self.answer_text()) / 4)
         generating = _now() - self.t_first
         tps = tokens / generating if generating > 0.25 and tokens > 20 else None
 
@@ -544,6 +705,13 @@ class BtwLLM(Adw.Application):
         }
         save_state(self.state)
         return {"ttft": round(ttft, 2), "tps": round(tps) if tps else None}
+
+
+def _result_text(result):
+    """tool_result content is a string or a list of text blocks."""
+    if isinstance(result, list):
+        return "\n".join(b.get("text", "") for b in result if isinstance(b, dict))
+    return str(result or "")
 
 
 def main():

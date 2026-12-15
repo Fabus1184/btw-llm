@@ -1,0 +1,90 @@
+import json
+import shutil
+
+import pytest
+
+from btw_llm import mcp, tools
+from btw_llm.claude import tool_args, tool_id
+from btw_llm.content import search_links
+from btw_llm.render import render_tool
+
+
+def _sandbox_works():
+    if not tools.LOCAL_TOOLS["python"].available():
+        return False
+    out, err = tools.run_tool("python", {"code": "print('ok')"})
+    return not err and out == "ok"
+
+
+sandbox = pytest.mark.skipif(not _sandbox_works(), reason="bubblewrap sandbox not usable here")
+
+
+@pytest.mark.skipif(shutil.which("qalc") is None, reason="qalc not installed")
+def test_calculator():
+    out, err = tools.run_tool("calculator", {"expression": "2 + 2"})
+    assert (out, err) == ("4", False)
+
+
+@sandbox
+def test_python_runs_code():
+    out, err = tools.run_tool("python", {"code": "print(sum(range(10)))"})
+    assert (out, err) == ("45", False)
+
+
+@sandbox
+def test_python_sandbox_has_no_network_and_no_home():
+    out, _ = tools.run_tool("python", {"code": (
+        "import os, socket\n"
+        "print(os.path.exists('/home'))\n"
+        "try:\n    socket.create_connection(('1.1.1.1', 443), 2)\n"
+        "except OSError:\n    print('blocked')\n"
+    )})
+    assert out.splitlines() == ["False", "blocked"]
+
+
+def test_unknown_tool_and_bad_arguments():
+    assert tools.run_tool("rm_rf", {})[1] is True
+    assert tools.run_tool("calculator", {"wrong": 1})[1] is True or shutil.which("qalc") is None
+
+
+def test_specs():
+    spec = tools.openai_specs(["calculator", "web"])
+    assert [s["function"]["name"] for s in spec] == ["calculator"]
+    assert tools.mcp_specs(["python"])[0]["inputSchema"]["required"] == ["code"]
+
+
+def test_mcp_server_protocol():
+    init = mcp.handle({"method": "initialize", "params": {"protocolVersion": "2025-06-18"}}, ["calculator"])
+    assert init["capabilities"] == {"tools": {}}
+    listed = mcp.handle({"method": "tools/list"}, ["calculator"])
+    assert [t["name"] for t in listed["tools"]] == ["calculator"]
+    with pytest.raises(LookupError):
+        mcp.handle({"method": "tools/call", "params": {"name": "python"}}, ["calculator"])
+    with pytest.raises(LookupError):
+        mcp.handle({"method": "nope"}, [])
+
+
+def test_claude_tool_flags():
+    assert tool_args([]) == ["--tools", ""]
+    args = tool_args(["web", "calculator"])
+    assert args[:2] == ["--tools", "WebSearch"]
+    server = json.loads(args[args.index("--mcp-config") + 1])["mcpServers"]["btw"]
+    assert server["args"][-2:] == ["btw_llm.mcp", "calculator"]
+    assert args[args.index("--allowedTools") + 1:args.index("--permission-prompts")] == [
+        "WebSearch", "mcp__btw__calculator"]
+    assert (tool_id("WebSearch"), tool_id("mcp__btw__python")) == ("web", "python")
+
+
+def test_search_links_from_claude_websearch_result():
+    text = 'Web search results for query: "x"\n\nLinks: [{"title":"A","url":"https://a.org"},' \
+           '{"title":"A again","url":"https://a.org"}]\n\nSummary…'
+    assert search_links(text) == [{"url": "https://a.org", "title": "A"}]
+
+
+def test_tool_block_escapes_and_drops_unsafe_links():
+    html = render_tool({"id": "1", "tool": "web", "name": "WebSearch", "status": "done",
+                        "input": {"query": "<b>x</b>"},
+                        "sources": [{"url": "javascript:alert(1)", "title": "bad"},
+                                    {"url": "https://ok.org/p", "title": "<i>ok</i>"}]})
+    assert "javascript:" not in html and "<b>x</b>" not in html and "<i>ok</i>" not in html
+    assert "1 source<" in html and "ok.org" in html

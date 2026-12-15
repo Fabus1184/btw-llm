@@ -29,7 +29,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             python3-venv python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-webkit-6.0 \
-            xvfb dbus-daemon
+            xvfb dbus-daemon qalc bubblewrap
 
       - name: Install btw-llm
         run: |

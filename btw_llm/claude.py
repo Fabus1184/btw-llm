@@ -2,10 +2,13 @@
 
 import contextlib
 import json
+import sys
 import uuid
+from pathlib import Path
 
 from gi.repository import Gio, GLib
 
+from . import tools
 from .config import CACHE_DIR
 
 EFFORTS = ["low", "medium", "high", "xhigh", "max"]
@@ -18,9 +21,10 @@ class ClaudeSession:
     fires if the process dies on its own.
     """
 
-    def __init__(self, cfg, model, effort, on_event, on_exit):
+    def __init__(self, cfg, model, effort, tool_ids, on_event, on_exit):
         self.model = model
         self.effort = effort
+        self.tool_ids = list(tool_ids)
         self.synced = 0  # number of history messages this process already knows
         self.on_event = on_event
         self.on_exit = on_exit
@@ -31,12 +35,12 @@ class ClaudeSession:
         argv = [
             cfg["claude_path"], "-p",
             "--model", model,
-            "--tools", "",
+            *tool_args(self.tool_ids),
             "--strict-mcp-config",
             "--setting-sources", "",
             "--no-session-persistence",
             "--disable-slash-commands",
-            "--system-prompt", cfg["system_prompt"],
+            "--system-prompt", cfg["system_prompt"] + (tools.TOOLS_PROMPT if self.tool_ids else ""),
             "--input-format", "stream-json",
             "--output-format", "stream-json",
             "--include-partial-messages",
@@ -120,3 +124,27 @@ class ClaudeSession:
         self.cancel.cancel()
         if self.alive:
             self.proc.force_exit()
+
+
+def tool_args(tool_ids):
+    """CLI flags offering web search (Claude Code's own) and our local tools (via MCP)."""
+    builtin = ["WebSearch"] if "web" in tool_ids else []
+    local = [t for t in tool_ids if t in tools.LOCAL_TOOLS]
+    args = ["--tools", ",".join(builtin)]
+    if local:
+        package_root = str(Path(__file__).resolve().parent.parent)
+        server = {"command": sys.executable, "args": ["-m", "btw_llm.mcp", *local],
+                  "env": {"PYTHONPATH": package_root}}
+        args += ["--mcp-config", json.dumps({"mcpServers": {"btw": server}})]
+    allowed = builtin + [f"mcp__btw__{t}" for t in local]
+    if allowed:
+        # Pre-approve exactly these; anything else would need a prompt, which is denied.
+        args += ["--allowedTools", *allowed, "--permission-prompts", "none"]
+    return args
+
+
+def tool_id(name):
+    """Map a Claude Code tool name to our tool id."""
+    if name == "WebSearch":
+        return "web"
+    return name.removeprefix("mcp__btw__")
