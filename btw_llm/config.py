@@ -18,10 +18,10 @@ DEFAULT_CONFIG = {
     "models": ["haiku", "sonnet", "opus"],
     "effort": "",
     "system_prompt": (
-        "You are a quick-answer assistant living in a desktop popup. "
-        "Lead with the answer, be concise, skip preamble and pleasantries. "
-        "Use Markdown when it helps; always tag fenced code blocks with a language. "
-        "Expand only when the question genuinely needs depth."
+        "You are a quick-answer assistant in a desktop popup. "
+        "Give the answer first, concisely, without greetings or restating the question. "
+        "Write complete sentences. Use Markdown when it helps and tag fenced code blocks "
+        "with a language. Go into depth only when the question needs it."
     ),
     "width": 780,
     "height": 600,
