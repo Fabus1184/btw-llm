@@ -1,7 +1,7 @@
 [project]
 name = "btw-llm"
 version = "0.1.0"
-description = "A hotkey-launched GNOME popup for quick questions to Claude (via your subscription) and OpenRouter models"
+description = "A hotkey-launched Linux desktop popup for quick questions to Claude (via your subscription) and OpenRouter models"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "GPL-3.0-or-later"

@@ -2,11 +2,11 @@
 
 *"Oh, by the way — quick question…"*
 
-A hotkey popup for GNOME: press a shortcut, type a question, get a fast answer
+A hotkey popup for the Linux desktop: press a shortcut, type a question, get a fast answer
 rendered as Markdown. It uses your **Claude subscription** through the Claude Code
 CLI, and optionally any model on **OpenRouter**.
 
-![btw-llm open over a terminal on a GNOME desktop](docs/desktop.png)
+![btw-llm open over a terminal on a Linux desktop](docs/desktop.png)
 
 - **Fast**: a Claude process warms up while you type; Haiku typically starts
   answering in under a second.
@@ -25,7 +25,8 @@ CLI, and optionally any model on **OpenRouter**.
 
 ## Requirements
 
-- GNOME (or any desktop that can bind a key to a command)
+- Linux with a Wayland or X11 desktop. The installer sets up the shortcut on
+  GNOME; elsewhere you bind it yourself (see below).
 - Python 3.11+, PyGObject, GTK 4, libadwaita, WebKitGTK 6.0
 - `python-markdown` and `python-pygments`
 - [Claude Code](https://docs.anthropic.com/en/docs/claude-code) (`claude`),
@@ -44,13 +45,25 @@ CLI, and optionally any model on **OpenRouter**.
 git clone https://github.com/Fabus1184/btw-llm
 cd btw-llm
 ./install.sh                  # binds Super+B ("b" for btw)
-./install.sh '<Control><Alt>space'   # or any other GNOME accelerator
+./install.sh '<Control><Alt>space'   # or any other shortcut (GNOME accelerator syntax)
 ```
 
-This links `~/.local/bin/btw-llm` to the checkout, adds a desktop entry and a
-GNOME custom shortcut, and creates `~/.config/btw-llm/config.toml` from
-[`config.example.toml`](config.example.toml). Run `./install.sh` again to change
-the shortcut, or `./install.sh --uninstall` to remove everything but your config.
+This links `~/.local/bin/btw-llm` to the checkout, adds a desktop entry, and
+creates `~/.config/btw-llm/config.toml` from [`config.example.toml`](config.example.toml).
+On GNOME it also adds the keyboard shortcut; run it again to change the
+shortcut, or `./install.sh --uninstall` to remove everything but your config.
+
+**Other desktops**: the app works the same, but bind the shortcut yourself to
+`~/.local/bin/btw-llm`:
+
+| Desktop | Shortcut |
+|---|---|
+| KDE Plasma | System Settings → Shortcuts → Add New → Command |
+| Sway / i3 | `bindsym $mod+b exec ~/.local/bin/btw-llm` |
+| Hyprland | `bind = SUPER, B, exec, ~/.local/bin/btw-llm` |
+
+On tiling window managers, make the popup float, e.g. in Sway
+`for_window [app_id="io.github.Fabus1184.BtwLLM"] floating enable`.
 
 ## Use
 
@@ -91,7 +104,8 @@ can also come from `OPENROUTER_API_KEY`.
 ## Troubleshooting
 
 - **Window opens off-center**: Wayland doesn't let apps place their own
-  windows. `gsettings set org.gnome.mutter center-new-windows true` fixes it.
+  windows, so the desktop decides. On GNOME,
+  `gsettings set org.gnome.mutter center-new-windows true` fixes it.
 - **Claude answers with a login error**: run `claude` once in a terminal and log in.
 - **Debugging the UI**: `BTW_DEBUG=1 btw-llm` enables the WebKit inspector
   (right-click → Inspect).

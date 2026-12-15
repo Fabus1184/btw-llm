@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Install btw-llm for the current user and bind it to a GNOME keyboard shortcut.
+# Install btw-llm for the current user. On GNOME it also adds a keyboard shortcut;
+# on other desktops it prints the command to bind yourself.
 #
 #   ./install.sh                       # shortcut Super+B
 #   ./install.sh '<Control><Alt>space' # any GNOME accelerator
-#   ./install.sh --uninstall         # remove launcher, desktop entry and shortcut
+#   ./install.sh --uninstall           # remove launcher, desktop entry and shortcut
 set -euo pipefail
 
 DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -18,6 +19,12 @@ keybinding_paths() {
   gsettings get "$SCHEMA" custom-keybindings | grep -o "'[^']*'" | tr -d "'" || true
 }
 
+# Only touch GNOME's shortcut settings when GNOME is what's running.
+is_gnome() {
+  case ":${XDG_CURRENT_DESKTOP:-}:" in *:GNOME:*) ;; *) return 1 ;; esac
+  gsettings list-schemas 2>/dev/null | grep -qxF "$SCHEMA"
+}
+
 our_slot() {
   for p in $(keybinding_paths); do
     if [ "$(gsettings get "$SCHEMA.custom-keybinding:$p" name)" = "'$NAME'" ]; then
@@ -29,7 +36,8 @@ our_slot() {
 
 if [ "${1:-}" = "--uninstall" ]; then
   rm -f "$BIN" "$DESKTOP"
-  slot="$(our_slot)"
+  slot=""
+  if is_gnome; then slot="$(our_slot)"; fi
   if [ -n "$slot" ]; then
     remaining=$(keybinding_paths | { grep -vxF "$slot" || true; } | sed "s/.*/'&'/" | paste -sd, -)
     gsettings set "$SCHEMA" custom-keybindings "[$remaining]"
@@ -70,6 +78,17 @@ StartupNotify=false
 DESK
 
 [ -f "$CONFIG_DIR/config.toml" ] || cp "$DIR/config.example.toml" "$CONFIG_DIR/config.toml"
+
+if ! is_gnome; then
+  echo "Installed $BIN."
+  echo "Not running GNOME, so no shortcut was added. Bind a key to run: $BIN"
+  echo "  Sway / i3: bindsym \$mod+b exec $BIN"
+  echo "  Hyprland:  bind = SUPER, B, exec, $BIN"
+  echo "  KDE:       System Settings → Shortcuts → Add Command"
+  echo "On tiling window managers, make the app ID io.github.Fabus1184.BtwLLM float."
+  echo "Config: $CONFIG_DIR/config.toml"
+  exit 0
+fi
 
 # Reuse our shortcut slot if present, else append a new one.
 slot="$(our_slot)"
