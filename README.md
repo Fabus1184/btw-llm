@@ -114,7 +114,7 @@ on or off with the chips in the footer; the choice is remembered.
 
 | Tool | What it does | Needs |
 |---|---|---|
-| 🔍 **Web** | Searches the web for current or niche facts | Claude: Claude Code's built-in WebSearch (counts toward your subscription). OpenRouter: the `openrouter:web_search` server tool, about $0.007 per search |
+| 🔍 **Web** | Searches the web for current or niche facts | See below |
 | 🧮 **Calc** | Exact math, unit and currency conversions via [qalc](https://qalculate.github.io/) | `qalc` |
 | 🐍 **Python** | Runs Python for real computation | `bwrap` ([bubblewrap](https://github.com/containers/bubblewrap)) |
 
@@ -122,6 +122,21 @@ Python runs in a bubblewrap sandbox: no network, no access to your home or any
 user files, a read-only system, a throwaway `/tmp`, a 20 s time limit and memory
 caps. That matters because a model that just read a web page shouldn't be able
 to touch your machine. Tools whose program isn't installed are hidden.
+
+### 💸 What web search costs
+
+| Model | Search through | Cost |
+|---|---|---|
+| Claude | Claude Code's built-in WebSearch | included in your subscription (counts toward its usage limits) |
+| OpenRouter, default | OpenRouter's [server-side search](https://openrouter.ai/docs/features/web-search) (Parallel engine, fast mode) | **≈ $0.001 per search**, billed to your OpenRouter credits |
+| OpenRouter + [Tavily](https://tavily.com) key | Tavily, from your machine | **free** up to 1,000 searches/month, no card needed |
+| OpenRouter + [Exa](https://exa.ai) key | Exa, from your machine | **free** up to ~$10 of searches/month (~1,400), no card needed |
+
+The 🔍 chip in the footer shows the current price (`$0.001` or `free`), and every
+search block in an answer shows how many searches ran and what they cost. To
+search for free with OpenRouter models, put `tavily_api_key` or `exa_api_key` in
+the config (or set `TAVILY_API_KEY` / `EXA_API_KEY`). Engine prices for
+`openrouter_web_search` are on [OpenRouter's page](https://openrouter.ai/docs/features/web-search).
 
 OpenRouter models get tools only if they support tool calling. Claude gets the
 local tools through a small built-in MCP server (`python -m btw_llm.mcp`).

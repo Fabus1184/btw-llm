@@ -30,6 +30,13 @@ DEFAULT_CONFIG = {
     "openrouter_api_key": "",
     # Merged into every OpenRouter request body, e.g. {reasoning = {effort = "low"}}
     "openrouter_extra": {},
+    # Web search for OpenRouter models: "auto" uses your Tavily or Exa key if set
+    # (free monthly quotas), else OpenRouter's paid server-side search.
+    "web_search": "auto",
+    "tavily_api_key": "",
+    "exa_api_key": "",
+    # Parameters for OpenRouter's search, see openrouter.ai/docs/features/web-search
+    "openrouter_web_search": {"engine": "parallel", "mode": "fast"},
     # Pasted plain text up to this size goes into the prompt; anything bigger,
     # or text copied with formatting (editors, browsers), becomes an attachment.
     "paste_inline_max_chars": 1500,
@@ -66,7 +73,8 @@ def load_config():
         cfg["models"].insert(0, normalize_model(cfg["model"]))
     if not cfg["models"]:
         cfg["models"] = [normalize_model("haiku")]
-    cfg["openrouter_api_key"] = cfg["openrouter_api_key"] or os.environ.get("OPENROUTER_API_KEY", "")
+    for key in ("openrouter_api_key", "tavily_api_key", "exa_api_key"):
+        cfg[key] = cfg[key] or os.environ.get(key.upper(), "")
     return cfg
 
 

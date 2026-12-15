@@ -88,3 +88,23 @@ def test_tool_block_escapes_and_drops_unsafe_links():
                                     {"url": "https://ok.org/p", "title": "<i>ok</i>"}]})
     assert "javascript:" not in html and "<b>x</b>" not in html and "<i>ok</i>" not in html
     assert "1 source<" in html and "ok.org" in html
+
+
+def test_openrouter_search_prices():
+    from btw_llm.openrouter import DEFAULT_SEARCH_PARAMS, search_price
+
+    assert search_price(DEFAULT_SEARCH_PARAMS) == 0.001
+    assert search_price({"engine": "exa"}) == 0.007
+    assert search_price({"engine": "parallel"}) == 0.005
+    assert search_price({"engine": "native"}) is None
+
+
+def test_local_web_search_formats_results_and_links(monkeypatch):
+    tool = tools.WebSearch("tavily", "tvly-test")
+    monkeypatch.setattr(tool, "search", lambda q: [
+        {"title": "Result A", "url": "https://a.org/x", "snippet": "about a"},
+        {"title": "Result B", "url": "https://b.org", "snippet": "about b"}])
+    text, err = tools.run_tool("web_search", {"query": "q"}, {"web_search": tool})
+    assert not err and text.startswith("[1] Result A\nURL: https://a.org/x\nabout a")
+    assert tools.result_links(text) == [{"url": "https://a.org/x", "title": "Result A"},
+                                        {"url": "https://b.org", "title": "Result B"}]

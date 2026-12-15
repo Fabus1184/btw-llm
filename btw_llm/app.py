@@ -35,6 +35,7 @@ class BtwLLM(Adw.Application):
         self.claude_ids = [m["id"] for m in self.cfg["models"]]
         # Claude needs the Claude Code CLI; OpenRouter-only setups work without it.
         self.has_claude = shutil.which(self.cfg["claude_path"]) is not None
+        self.search_tool = self.local_search_tool()
         self.model = model_ref(self.state.get("model") or self.cfg["model"])
         if self.model.startswith("claude:") and self.model[7:] not in self.claude_ids:
             self.model = model_ref(self.cfg["model"])
@@ -172,6 +173,7 @@ class BtwLLM(Adw.Application):
             "speed": self.state.get("speed", {}),
             "effort": self.state.get("effort", {}),
             "tools": {"available": tools.available_ids(), "enabled": self.enabled_tools(),
+                      "webCost": self.web_search_cost(),
                       "supported": self.model.startswith("claude:") or bool(
                           (self.catalog and self.catalog.by_id.get(self.model[3:]) or {}).get("tools"))},
         })
@@ -289,6 +291,29 @@ class BtwLLM(Adw.Application):
 
     def claude_effort(self):
         return self.effort_for("claude:" + self.claude_model)
+
+    def local_search_tool(self):
+        """Tavily/Exa search with the user's key for OpenRouter models, or None for
+        OpenRouter's own (paid) server-side search."""
+        choice = self.cfg["web_search"]
+        for provider in ("tavily", "exa"):
+            key = self.cfg[f"{provider}_api_key"]
+            if key and choice in ("auto", provider):
+                return tools.WebSearch(provider, key)
+        return None
+
+    def web_search_cost(self):
+        """(short label, explanation) of what web search costs with the current model."""
+        if self.model.startswith("claude:"):
+            return "", "Web search via Claude Code, included in your Claude subscription"
+        if self.search_tool:
+            name = self.search_tool.provider.title()
+            return "free", f"Web search via {name} with your API key (free monthly quota)"
+        price = openrouter.search_price(self.cfg["openrouter_web_search"])
+        each = f"≈ ${price:g} per search" if price else "price depends on the engine"
+        return (f"${price:g}" if price else "$"), (
+            f"Web search via OpenRouter: {each}, billed to your OpenRouter credits. "
+            "Set tavily_api_key or exa_api_key in the config to search for free.")
 
     def enabled_tools(self):
         """Tool ids the user has switched on (all available ones by default)."""
@@ -459,7 +484,8 @@ class BtwLLM(Adw.Application):
         enabled = self.enabled_tools() if (info or {}).get("tools") else []
         specs = tools.openai_specs(enabled)
         if "web" in enabled:
-            specs.append(openrouter.WEB_SEARCH_TOOL)
+            specs.append(tools.openai_spec(self.search_tool) if self.search_tool
+                         else openrouter.web_search_tool(self.cfg["openrouter_web_search"]))
         system = self.cfg["system_prompt"] + (tools.TOOLS_PROMPT if specs else "")
         messages = [
             {"role": "system", "content": system},
@@ -482,6 +508,7 @@ class BtwLLM(Adw.Application):
                 return
             self.stream = None
             self.turn_cost += (usage or {}).get("cost") or 0
+            self.note_server_searches(usage)
             if err or not calls or round_no >= self.MAX_TOOL_ROUNDS:
                 return self.finish_turn(error=err, usage=usage)
             messages.append({"role": "assistant", "content": self.round_text or None, "tool_calls": [
@@ -505,8 +532,10 @@ class BtwLLM(Adw.Application):
             c["args"] = args
             self.tool_started(c["id"], c["name"], args)
 
+        extra = {"web_search": self.search_tool} if self.search_tool else None
+
         def work():
-            results = [(c, *tools.run_tool(c["name"], c["args"])) for c in calls]
+            results = [(c, *tools.run_tool(c["name"], c["args"], extra)) for c in calls]
             GLib.idle_add(lambda: (finish(results), False)[1])
 
         def finish(results):
@@ -533,6 +562,19 @@ class BtwLLM(Adw.Application):
             self.parts.insert(at, web)
         known = {s["url"] for s in web["sources"]}
         web["sources"] += [s for s in sources if s["url"] not in known]
+        self.queue_render()
+
+    def note_server_searches(self, usage):
+        """Show the number and estimated cost of OpenRouter's server-side searches."""
+        n = ((usage or {}).get("server_tool_use_details") or {}).get("web_search_requests") or 0
+        web = next((p for p in self.parts if p.get("round_web") == self.answer_id), None)
+        if not n or not web:
+            return
+        web["searches"] = web.get("searches", 0) + n
+        price = openrouter.search_price(self.cfg["openrouter_web_search"])
+        count = f'{web["searches"]} search{"es" * (web["searches"] != 1)}'
+        cost = f"≈ ${web['searches'] * price:g}" if price else "billed by OpenRouter"
+        web["note"] = f"{count} · {cost}"
         self.queue_render()
 
     # ---- Claude events
@@ -616,6 +658,8 @@ class BtwLLM(Adw.Application):
             return
         self.used_tools = True
         tool = claude.tool_id(name) if self.turn_model.startswith("claude:") else name
+        if tool == "web_search":
+            tool = "web"
         self.parts.append({"type": "tool", "id": tid or uuid.uuid4().hex[:8], "tool": tool,
                            "name": name, "status": "running", "input": args})
         self.queue_render()
@@ -626,8 +670,12 @@ class BtwLLM(Adw.Application):
             return
         part["status"] = "error" if is_error else "done"
         part["result"] = text
-        if part["tool"] == "web":
-            part["sources"] = content.search_links(text)
+        if part["tool"] == "web" and not is_error:
+            if self.turn_model.startswith("claude:"):
+                part["sources"] = content.search_links(text)
+            else:
+                part["sources"] = tools.result_links(text)
+                part["note"] = f"free · {self.search_tool.provider.title()}"
             part["result"] = ""
         self.queue_render()
 

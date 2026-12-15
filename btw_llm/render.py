@@ -89,6 +89,8 @@ def render_tool(p):
         if sources:
             detail += f' <span class="muted">· {len(sources)} source{"s" * (len(sources) != 1)}</span>'
             body = '<ul class="sources">' + "".join(_link(s) for s in sources[:12]) + "</ul>"
+        if p.get("note"):
+            detail += f' <span class="muted">· {html.escape(p["note"])}</span>'
     elif tool == "calculator":
         expr = html.escape(args.get("expression", ""))
         detail = f"<code>{expr}</code>"

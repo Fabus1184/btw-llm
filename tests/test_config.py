@@ -43,3 +43,11 @@ def test_state_round_trip(tmp_path, monkeypatch):
     assert config.load_state() == {}
     config.save_state({"model": "or:acme/fast"})
     assert config.load_state() == {"model": "or:acme/fast"}
+
+
+def test_search_keys_from_environment(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "CONFIG_PATH", tmp_path / "missing.toml")
+    monkeypatch.setenv("TAVILY_API_KEY", "tvly-x")
+    cfg = config.load_config()
+    assert cfg["tavily_api_key"] == "tvly-x"
+    assert cfg["web_search"] == "auto"

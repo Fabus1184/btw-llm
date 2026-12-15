@@ -8,9 +8,12 @@ openrouter:web_search server tool).
 Kept free of GTK imports so the MCP server starts fast.
 """
 
+import json
 import os
 import shutil
 import subprocess
+import urllib.error
+import urllib.request
 
 MAX_OUTPUT = 20_000
 
@@ -88,6 +91,62 @@ class Python(Tool):
         return out.strip() or "(no output)"
 
 
+class WebSearch(Tool):
+    """Web search through your own Tavily or Exa key (both have free monthly quotas)."""
+
+    name = "web_search"
+    description = (
+        "Search the web for current or niche information. Returns titles, URLs and text "
+        "snippets of the top results. Use specific queries; cite the URLs you rely on."
+    )
+    schema = {
+        "type": "object",
+        "properties": {"query": {"type": "string", "description": "Search query"}},
+        "required": ["query"],
+    }
+    timeout = 20
+
+    def __init__(self, provider, key):
+        self.provider, self.key = provider, key
+
+    def search(self, query):
+        if self.provider == "tavily":
+            url, headers = "https://api.tavily.com/search", {"Authorization": f"Bearer {self.key}"}
+            body = {"query": query, "max_results": 5, "search_depth": "basic"}
+        else:
+            url, headers = "https://api.exa.ai/search", {"x-api-key": self.key}
+            body = {"query": query, "type": "auto", "numResults": 5,
+                    "contents": {"highlights": {"maxCharacters": 600}}}
+        req = urllib.request.Request(url, data=json.dumps(body).encode(), headers={
+            **headers, "Content-Type": "application/json", "User-Agent": "btw-llm"})
+        with urllib.request.urlopen(req, timeout=self.timeout) as r:
+            results = json.load(r).get("results") or []
+        return [{"title": x.get("title") or x.get("url", ""), "url": x.get("url", ""),
+                 "snippet": x.get("content") or " … ".join(x.get("highlights") or [])}
+                for x in results]
+
+    def run(self, args):
+        try:
+            results = self.search(args["query"])
+        except urllib.error.HTTPError as e:
+            raise OSError(f"{self.provider} returned HTTP {e.code}") from e
+        if not results:
+            return "No results."
+        return "\n\n".join(f"[{i}] {r['title']}\nURL: {r['url']}\n{r['snippet'].strip()}"
+                           for i, r in enumerate(results, 1))
+
+
+def result_links(text):
+    """Sources from a WebSearch.run() result, for the UI."""
+    links, title = [], ""
+    for line in (text or "").splitlines():
+        if line.startswith("[") and "] " in line:
+            title = line.split("] ", 1)[1]
+        elif line.startswith("URL: "):
+            links.append({"url": line[5:].strip(), "title": title})
+    return links
+
+
 def sandbox_argv():
     """bubblewrap: read-only system, private /tmp as home, no network or user files."""
     argv = ["bwrap", "--ro-bind", "/usr", "/usr", "--ro-bind", "/etc", "/etc"]
@@ -121,9 +180,9 @@ def available_ids():
     return ["web"] + [name for name, t in LOCAL_TOOLS.items() if t.available()]
 
 
-def run_tool(name, args):
-    """Run a local tool; returns (text, is_error)."""
-    tool = LOCAL_TOOLS.get(name)
+def run_tool(name, args, extra=None):
+    """Run a local tool; returns (text, is_error). extra: {name: Tool} beyond LOCAL_TOOLS."""
+    tool = (extra or {}).get(name) or LOCAL_TOOLS.get(name)
     if not tool or not tool.available():
         return f"Unknown or unavailable tool: {name}", True
     try:
@@ -137,10 +196,13 @@ def run_tool(name, args):
     return text, False
 
 
+def openai_spec(tool):
+    return {"type": "function", "function": {"name": tool.name, "description": tool.description,
+                                             "parameters": tool.schema}}
+
+
 def openai_specs(names):
-    return [{"type": "function", "function": {"name": n, "description": LOCAL_TOOLS[n].description,
-                                               "parameters": LOCAL_TOOLS[n].schema}}
-            for n in names if n in LOCAL_TOOLS]
+    return [openai_spec(LOCAL_TOOLS[n]) for n in names if n in LOCAL_TOOLS]
 
 
 def mcp_specs(names):

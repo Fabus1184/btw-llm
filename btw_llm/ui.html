@@ -378,7 +378,12 @@ function renderTools() {
   box.innerHTML = "";
   box.classList.toggle("unsupported", !toolState.supported);
   for (const id of toolState.available) {
-    const [label, desc] = TOOL_LABELS[id] || [id, id];
+    let [label, desc] = TOOL_LABELS[id] || [id, id];
+    if (id === "web" && toolState.webCost) {
+      const [price, why] = toolState.webCost;
+      if (price) label += " · " + price;
+      desc = why;
+    }
     const b = document.createElement("button");
     const on = toolState.enabled.includes(id);
     b.className = "chip" + (on ? " on" : "");

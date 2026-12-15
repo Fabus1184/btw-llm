@@ -80,7 +80,27 @@ def _compact(m):
     }
 
 
-WEB_SEARCH_TOOL = {"type": "openrouter:web_search"}
+# Parallel's fast mode: ~$0.001 per search, and fresher results than Exa in our tests.
+DEFAULT_SEARCH_PARAMS = {"engine": "parallel", "mode": "fast"}
+# OpenRouter's per-search prices (USD), https://openrouter.ai/docs/features/web-search
+SEARCH_PRICES = {
+    ("parallel", "turbo"): 0.001, ("parallel", "fast"): 0.001,
+    ("parallel", "basic"): 0.005, ("parallel", "advanced"): 0.005,
+    ("exa", "instant"): 0.007, ("exa", "fast"): 0.007, ("exa", "auto"): 0.007,
+    ("exa", "deep-lite"): 0.012, ("exa", "deep"): 0.012, ("exa", "deep-reasoning"): 0.015,
+    ("perplexity", None): 0.005,
+}
+
+
+def web_search_tool(params):
+    return {"type": "openrouter:web_search", "parameters": params}
+
+
+def search_price(params):
+    """Estimated USD per search for the server tool parameters, or None if unknown."""
+    engine = params.get("engine", "auto")
+    default_mode = {"parallel": "basic", "exa": "auto"}.get(engine)
+    return SEARCH_PRICES.get((engine, params.get("mode", default_mode)))
 
 
 def reasoning_params(model_info, effort):

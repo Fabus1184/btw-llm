@@ -32,6 +32,17 @@ openrouter_api_key = ""
 # Merged into every OpenRouter request body, e.g. { provider = { sort = "throughput" } }
 openrouter_extra = {}
 
+# Web search for OpenRouter models (Claude uses Claude Code's own search, which is
+# included in your subscription). By default OpenRouter searches server-side for
+# about $0.001 per search, billed to your OpenRouter credits. With a key from
+# Tavily (1,000 free searches/month, tavily.com) or Exa (~$10 free credit/month,
+# exa.ai) the app searches through that instead, for free within the quota.
+web_search = "auto"          # auto | openrouter | tavily | exa
+tavily_api_key = ""          # or TAVILY_API_KEY
+exa_api_key = ""             # or EXA_API_KEY
+# OpenRouter's search engine and options: openrouter.ai/docs/features/web-search
+openrouter_web_search = { engine = "parallel", mode = "fast" }
+
 # Pasted plain text up to this size goes straight into the prompt. Longer text, or
 # text copied with formatting (editors, browsers), becomes an attachment instead.
 paste_inline_max_chars = 1500
