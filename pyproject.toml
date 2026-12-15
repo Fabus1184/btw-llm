@@ -1,3 +1,7 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "btw-llm"
 version = "0.1.0"
@@ -6,7 +10,8 @@ readme = "README.md"
 requires-python = ">=3.11"
 license = "GPL-3.0-or-later"
 authors = [{ name = "Fabian Lippold" }]
-# GTK 4, libadwaita, WebKitGTK 6 and PyGObject come from the system package manager.
+# PyGObject, GTK 4, libadwaita and WebKitGTK 6.0 come from the system package
+# manager; install into an environment with access to system site-packages.
 dependencies = ["markdown", "pygments"]
 
 [project.urls]

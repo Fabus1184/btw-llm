@@ -25,44 +25,60 @@ CLI, and optionally any model on **OpenRouter**.
 
 ## Requirements
 
-- Linux with a Wayland or X11 desktop. The installer sets up the shortcut on
-  GNOME; elsewhere you bind it yourself (see below).
-- Python 3.11+, PyGObject, GTK 4, libadwaita, WebKitGTK 6.0
-- `python-markdown` and `python-pygments`
+- Linux with any Wayland or X11 desktop
+- Python 3.11+ with PyGObject, GTK 4, libadwaita and WebKitGTK 6.0 from your
+  distribution (these can't come from pip)
 - [Claude Code](https://docs.anthropic.com/en/docs/claude-code) (`claude`),
   logged in with your Claude subscription. Needed for the Claude models.
 - Optional: an [OpenRouter API key](https://openrouter.ai/keys)
 
 | Distro | Packages |
 |---|---|
-| Arch | `python-gobject gtk4 libadwaita webkitgtk-6.0 python-markdown python-pygments` |
-| Fedora | `python3-gobject gtk4 libadwaita webkitgtk6.0 python3-markdown python3-pygments` |
-| Debian / Ubuntu | `python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-webkit-6.0 python3-markdown python3-pygments` |
+| Arch | `python-gobject gtk4 libadwaita webkitgtk-6.0 python-pipx` |
+| Fedora | `python3-gobject gtk4 libadwaita webkitgtk6.0 pipx` |
+| Debian / Ubuntu | `python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 gir1.2-webkit-6.0 pipx` |
 
 ## Install
 
 ```sh
-git clone https://github.com/Fabus1184/btw-llm
-cd btw-llm
-./install.sh                  # binds Super+B ("b" for btw)
-./install.sh '<Control><Alt>space'   # or any other shortcut (GNOME accelerator syntax)
+pipx install --system-site-packages git+https://github.com/Fabus1184/btw-llm
 ```
 
-This links `~/.local/bin/btw-llm` to the checkout, adds a desktop entry, and
-creates `~/.config/btw-llm/config.toml` from [`config.example.toml`](config.example.toml).
-On GNOME it also adds the keyboard shortcut; run it again to change the
-shortcut, or `./install.sh --uninstall` to remove everything but your config.
+`--system-site-packages` lets the app use the GTK bindings from your distro;
+everything else is installed into its own environment. This puts a `btw-llm`
+command in `~/.local/bin`. Update with `pipx upgrade btw-llm`, remove with
+`pipx uninstall btw-llm`.
 
-**Other desktops**: the app works the same, but bind the shortcut yourself to
-`~/.local/bin/btw-llm`:
+<details>
+<summary>Without pipx</summary>
 
-| Desktop | Shortcut |
+```sh
+python3 -m venv --system-site-packages ~/.local/share/btw-llm/venv
+~/.local/share/btw-llm/venv/bin/pip install git+https://github.com/Fabus1184/btw-llm
+```
+
+The command is then `~/.local/share/btw-llm/venv/bin/btw-llm`.
+</details>
+
+## Set up the hotkey
+
+btw-llm is meant to be launched from a keyboard shortcut: the first press opens
+it, the next press closes it. Bind any key to the `btw-llm` command in your
+desktop's settings. Super+B ("b" for btw) is free by default on most desktops.
+Use the full path, since shortcut daemons often don't search `~/.local/bin`;
+`which btw-llm` prints it.
+
+| Desktop | Where |
 |---|---|
-| KDE Plasma | System Settings → Shortcuts → Add New → Command |
+| GNOME | Settings → Keyboard → View and Customize Shortcuts → Custom Shortcuts → **+** |
+| KDE Plasma | System Settings → Keyboard → Shortcuts → Add New → Command or Script |
+| Xfce | Settings → Keyboard → Application Shortcuts → Add |
+| Cinnamon | System Settings → Keyboard → Shortcuts → Custom Shortcuts → Add custom shortcut |
 | Sway / i3 | `bindsym $mod+b exec ~/.local/bin/btw-llm` |
 | Hyprland | `bind = SUPER, B, exec, ~/.local/bin/btw-llm` |
 
-On tiling window managers, make the popup float, e.g. in Sway
+On tiling window managers, make the popup float by matching its app ID
+`io.github.Fabus1184.BtwLLM`, e.g. in Sway:
 `for_window [app_id="io.github.Fabus1184.BtwLLM"] floating enable`.
 
 ## Use
@@ -83,9 +99,10 @@ remembered.
 
 ## Configure
 
-Everything lives in `~/.config/btw-llm/config.toml`; see
-[`config.example.toml`](config.example.toml) for all options. The OpenRouter key
-can also come from `OPENROUTER_API_KEY`.
+Everything works without a config file. To change settings, copy
+[`config.example.toml`](config.example.toml) to `~/.config/btw-llm/config.toml`
+and edit it; it documents every option. The OpenRouter key can also come from
+the `OPENROUTER_API_KEY` environment variable.
 
 ## How it works
 
@@ -112,8 +129,13 @@ can also come from `OPENROUTER_API_KEY`.
 
 ## Development
 
-Run from the checkout with `./btw-llm` or `python3 -m btw_llm`. Lint with
-`ruff check` (configured in `pyproject.toml`).
+```sh
+python3 -m venv --system-site-packages .venv
+.venv/bin/pip install -e .
+.venv/bin/btw-llm
+```
+
+Lint with `ruff check` (configured in `pyproject.toml`).
 
 ```
 btw_llm/
