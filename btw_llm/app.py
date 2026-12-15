@@ -7,6 +7,7 @@ functions (see call).
 
 import json
 import os
+import shutil
 import sys
 import uuid
 from pathlib import Path
@@ -31,6 +32,8 @@ class BtwLLM(Adw.Application):
         self.cfg = load_config()
         self.state = load_state()
         self.claude_ids = [m["id"] for m in self.cfg["models"]]
+        # Claude needs the Claude Code CLI; OpenRouter-only setups work without it.
+        self.has_claude = shutil.which(self.cfg["claude_path"]) is not None
         self.model = model_ref(self.state.get("model") or self.cfg["model"])
         if self.model.startswith("claude:") and self.model[7:] not in self.claude_ids:
             self.model = model_ref(self.cfg["model"])
@@ -158,6 +161,7 @@ class BtwLLM(Adw.Application):
         self.call("setStatus", self.model, self.busy, {
             "claude": self.cfg["models"],
             "claudeEfforts": claude.EFFORTS,
+            "hasClaude": self.has_claude,
             "hasKey": bool(self.cfg["openrouter_api_key"]),
             "recent": self.state.get("recent_or", []),
             "speed": self.state.get("speed", {}),
@@ -325,6 +329,9 @@ class BtwLLM(Adw.Application):
     def new_session(self):
         if self.session:
             self.session.close()
+            self.session = None
+        if not self.has_claude:
+            return
         try:
             self.session = claude.ClaudeSession(self.cfg, self.claude_model, self.claude_effort(),
                                                 self.on_claude_event, self.on_claude_exit)
@@ -390,7 +397,10 @@ class BtwLLM(Adw.Application):
             self.new_session()
             s = self.session
             if not s:
-                return self.finish_turn(error="claude is not available")
+                return self.finish_turn(error=(
+                    "Claude models need Claude Code (the `claude` command), logged in with your "
+                    "Claude subscription. Install it, or pick an OpenRouter model."
+                    if not self.has_claude else "claude is not available"))
         try:
             if s.model != self.claude_model:
                 s.set_model(self.claude_model)

@@ -313,14 +313,14 @@ function scrollDown(force) { if (force || stick) { log.style.scrollBehavior = "a
 function focusInput() { q.focus(); q.select(); }
 function setTheme(dark) { document.documentElement.className = dark ? "dark" : "light"; }
 // State pushed from Python (setStatus / setCatalog / setStats).
-let claude = [], catalog = [], byId = {}, recent = [], speed = {}, stats = {}, hasKey = false;
+let claude = [], catalog = [], byId = {}, recent = [], speed = {}, stats = {}, hasKey = false, hasClaude = true;
 let efforts = {}, claudeEfforts = [];
 let current = "", active = -1, opts = [], freeOnly = false, sortBy = "popular";
 const menu = $("#menu"), pill = $("#model"), orQ = $("#or-q"), orList = $("#or-list");
 
 function setStatus(model, isBusy, info) {
   busy = isBusy; current = model;
-  if (info) ({claude, recent, speed, hasKey, effort: efforts, claudeEfforts} = info);
+  if (info) ({claude, recent, speed, hasClaude, hasKey, effort: efforts, claudeEfforts} = info);
   updatePill();
   $("#spark").classList.toggle("busy", busy);
   document.body.classList.toggle("busy-ui", busy);
@@ -454,6 +454,10 @@ function renderMenu() {
     if (words.length && score({id: m.id, name: m.name + " claude anthropic"}, words) < 0) continue;
     cl.append(optionRow(ref, m.name, m.desc,
       `<span class="price">Included</span><span>${speedText(ref)}</span>`));
+  }
+  if (!hasClaude && cl.children.length) {
+    cl.innerHTML = '<li class="note">Install <b>Claude Code</b> (the <code>claude</code> command) ' +
+      'and log in with your Claude subscription to use these.</li>';
   }
   $("#claude-section").hidden = !cl.children.length;
   orList.innerHTML = "";

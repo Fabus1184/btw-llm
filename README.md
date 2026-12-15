@@ -3,8 +3,8 @@
 *"Oh, by the way — quick question…"*
 
 A hotkey popup for the Linux desktop: press a shortcut, type a question, get a fast answer
-rendered as Markdown. It uses your **Claude subscription** through the Claude Code
-CLI, and optionally any model on **OpenRouter**.
+rendered as Markdown. It talks to Claude through your **Claude subscription**
+(via Claude Code) and to any model on **OpenRouter**. Use either or both.
 
 ![btw-llm open over a terminal on a Linux desktop](docs/desktop.png)
 
@@ -28,9 +28,11 @@ CLI, and optionally any model on **OpenRouter**.
 - Linux with any Wayland or X11 desktop
 - Python 3.11+ with PyGObject, GTK 4, libadwaita and WebKitGTK 6.0 from your
   distribution (these can't come from pip)
-- [Claude Code](https://docs.anthropic.com/en/docs/claude-code) (`claude`),
-  logged in with your Claude subscription. Needed for the Claude models.
-- Optional: an [OpenRouter API key](https://openrouter.ai/keys)
+- At least one model provider:
+  - **Claude models**: [Claude Code](https://docs.anthropic.com/en/docs/claude-code)
+    (the `claude` command), logged in with your Claude subscription
+  - **OpenRouter models**: an [OpenRouter API key](https://openrouter.ai/keys)
+    in the config or `OPENROUTER_API_KEY`
 
 | Distro | Packages |
 |---|---|
@@ -103,6 +105,9 @@ Everything works without a config file. To change settings, copy
 [`config.example.toml`](config.example.toml) to `~/.config/btw-llm/config.toml`
 and edit it; it documents every option. The OpenRouter key can also come from
 the `OPENROUTER_API_KEY` environment variable.
+
+Using only OpenRouter? Pick a model once in the picker (it's remembered), or set
+a default like `model = "or:deepseek/deepseek-v4.1-flash"` in the config.
 
 ## How it works
 
