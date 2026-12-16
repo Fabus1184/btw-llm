@@ -198,6 +198,11 @@ a default like `model = "or:deepseek/deepseek-v4.1-flash"` in the config.
   windows, so the desktop decides. On GNOME,
   `gsettings set org.gnome.mutter center-new-windows true` fixes it.
 - **Claude answers with a login error**: run `claude` once in a terminal and log in.
+- **Crashes at start with `bwrap: setting up uid map: Permission denied`**: your
+  system blocks unprivileged user namespaces, which WebKitGTK's sandbox needs
+  (Ubuntu 23.10+ does this via AppArmor). Allowing them, e.g.
+  `sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0`, fixes it; the
+  Python tool's sandbox needs the same.
 - **Debugging the UI**: `BTW_DEBUG=1 btw-llm` enables the WebKit inspector
   (right-click → Inspect).
 
