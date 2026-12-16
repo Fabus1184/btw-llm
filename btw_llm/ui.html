@@ -275,12 +275,12 @@ kbd {
 #tools-wrap { position: relative; }
 #tools-btn { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; }
 #tools-btn .n {
-  min-width: 16px; padding: 0 5px; border-radius: 99px; background: var(--faint);
+  min-width: 16px; padding: 0 5px; border-radius: 99px; background: var(--line);
   color: var(--fg); font-size: 11px; line-height: 16px; text-align: center;
 }
-#tools-btn.on .n { background: var(--accent); color: #fff; }
+#tools-btn[aria-expanded="true"] { color: var(--fg); border-color: var(--muted); }
 #tools-menu {
-  position: absolute; bottom: calc(100% + 8px); left: 0; width: 330px; padding: 6px;
+  position: absolute; bottom: calc(100% + 8px); left: 0; width: 360px; padding: 6px;
   background: var(--bg); border: 1px solid var(--line); border-radius: 14px;
   box-shadow: 0 14px 40px rgba(0,0,0,.4), 0 2px 6px rgba(0,0,0,.2);
   opacity: 0; transform: translateY(4px); pointer-events: none;
@@ -309,6 +309,21 @@ kbd {
 .tool-row.on .switch { background: var(--accent); }
 .tool-row.on .switch::after { transform: translateX(12px); }
 #tools-menu.unsupported .tool-row { opacity: .5; }
+.tool-opts { margin: -2px 8px 6px 40px; display: flex; flex-direction: column; gap: 7px; font-size: 12px; }
+.tool-opts .lbl { color: var(--muted); font-size: 11px; font-weight: 600; margin-bottom: -3px; }
+.seg { display: flex; flex-wrap: wrap; gap: 5px; }
+.seg .chip { padding: 2px 9px; font-size: 11.5px; }
+.seg .chip.on { color: var(--fg); border-color: var(--muted); background: var(--faint); }
+.seg .chip small { color: var(--muted); margin-left: 3px; }
+.keyrow { display: flex; gap: 6px; align-items: center; }
+.keyrow input {
+  flex: 1; min-width: 0; border: 1px solid var(--line); background: var(--faint); color: var(--fg);
+  border-radius: 7px; padding: 4px 8px; font: inherit; font-size: 12px; outline: 0;
+}
+.keyrow input:focus { border-color: var(--muted); }
+.tool-opts .hint { color: var(--muted); font-size: 11.5px; line-height: 1.45; }
+.tool-opts .ok { color: var(--fg); }
+.tool-opts a { color: var(--fg); text-decoration: underline; text-decoration-color: var(--muted); }
 #hints span { margin-left: 12px; }
 #stop { display: none; }
 #foot-left { display: flex; gap: 10px; align-items: center; }
@@ -415,7 +430,6 @@ const toolsOpen = () => toolsMenu.classList.contains("open");
 function renderTools() {
   const enabled = toolState.available.filter(id => toolState.enabled.includes(id));
   toolsBtn.querySelector(".n").textContent = enabled.length;
-  toolsBtn.classList.toggle("on", enabled.length > 0 && toolState.supported);
   toolsMenu.classList.toggle("unsupported", !toolState.supported);
   toolsMenu.innerHTML = '<div class="hd">Tools the model may use</div>';
   if (!toolState.supported) {
@@ -438,7 +452,49 @@ function renderTools() {
       row.querySelector(".ds").append(cost);
     }
     toolsMenu.append(row);
+    if (id === "web" && toolState.web) toolsMenu.append(webOptions(toolState.web));
   }
+}
+const SEARCH_LINKS = {tavily: "https://app.tavily.com", exa: "https://dashboard.exa.ai"};
+function webOptions(w) {
+  const box = document.createElement("div");
+  box.className = "tool-opts";
+  const chip = (label, attrs, on, note) => {
+    const b = document.createElement("button");
+    b.className = "chip" + (on ? " on" : "");
+    Object.assign(b.dataset, attrs);
+    b.textContent = label;
+    if (note) { const s = document.createElement("small"); s.textContent = note; b.append(s); }
+    return b;
+  };
+  box.insertAdjacentHTML("beforeend", '<div class="lbl">Search with (OpenRouter models)</div>');
+  const prov = document.createElement("div"); prov.className = "seg";
+  for (const [p, label] of [["openrouter", "OpenRouter"], ["tavily", "Tavily"], ["exa", "Exa"]]) {
+    const note = p === "openrouter" ? "paid" : (w.keys[p] ? "free" : "free, key");
+    prov.append(chip(label, {webProvider: p}, w.provider === p, note));
+  }
+  box.append(prov);
+  if (w.provider === "openrouter") {
+    box.insertAdjacentHTML("beforeend", '<div class="lbl">Engine</div>');
+    const eng = document.createElement("div"); eng.className = "seg";
+    for (const e of w.engines) {
+      eng.append(chip(e.label, {webEngine: e.id}, w.engine === e.id, e.price ? `$${e.price}` : ""));
+    }
+    box.append(eng);
+  } else {
+    const p = w.provider, name = p[0].toUpperCase() + p.slice(1);
+    const row = document.createElement("div"); row.className = "keyrow";
+    row.innerHTML = '<input type="password" spellcheck="false" autocomplete="off"><button class="chip">Save</button>';
+    const input = row.querySelector("input");
+    input.placeholder = w.keys[p] ? "Key saved · paste to replace" : `Paste your ${name} API key`;
+    row.querySelector("button").dataset.saveKey = p;
+    box.append(row);
+    const hint = document.createElement("div"); hint.className = "hint";
+    hint.innerHTML = (w.keys[p] ? '<span class="ok">✓ Key set.</span> ' : "") +
+      `Free tier, no card: <a href="${SEARCH_LINKS[p]}">get a ${name} key</a>.`;
+    box.append(hint);
+  }
+  return box;
 }
 function setToolsOpen(open) {
   toolsMenu.classList.toggle("open", open);
@@ -793,6 +849,18 @@ document.addEventListener("click", e => {
   if (menuOpen() && !e.target.closest("#menu")) closeMenu();
   if (e.target.closest("#stop")) { post({type: "stop"}); return; }
   if (e.target.closest("#tools-btn")) { if (menuOpen()) closeMenu(); setToolsOpen(!toolsOpen()); return; }
+  const webOpt = e.target.closest("#tools-menu [data-web-provider], #tools-menu [data-web-engine], #tools-menu [data-save-key]");
+  if (webOpt) {
+    const d = webOpt.dataset;
+    if (d.webProvider) post({type: "set-web", provider: d.webProvider});
+    if (d.webEngine) post({type: "set-web", engine: d.webEngine});
+    if (d.saveKey) {
+      const input = webOpt.parentElement.querySelector("input");
+      post({type: "set-web", keyProvider: d.saveKey, key: input.value});
+    }
+    return;
+  }
+  if (e.target.closest("#tools-menu .tool-opts")) return;
   const row = e.target.closest("#tools-menu .tool-row");
   if (row) {
     // Flip immediately; Python confirms with the next status update.
@@ -816,6 +884,9 @@ document.addEventListener("keydown", e => {
     else if (document.activeElement !== orQ && !ctrl && e.key.length === 1) orQ.focus();
     return;
   }
+  if (e.key === "Enter" && document.activeElement?.closest(".keyrow")) {
+    e.preventDefault(); document.activeElement.parentElement.querySelector("[data-save-key]").click(); return;
+  }
   if (e.key === "Escape" && toolsOpen()) { e.preventDefault(); setToolsOpen(false); return; }
   if (e.key === "Escape") { e.preventDefault(); post({type: "hide"}); return; }
   if (ctrl && k === "n") { e.preventDefault(); post({type: "new"}); return; }
@@ -826,7 +897,8 @@ document.addEventListener("keydown", e => {
     return;
   }
   // Typing anywhere goes to the input.
-  if (!ctrl && !e.altKey && e.key.length === 1 && document.activeElement !== q) q.focus();
+  const typing = document.activeElement && document.activeElement.matches("input, textarea");
+  if (!ctrl && !e.altKey && e.key.length === 1 && !typing) q.focus();
 });
 // Keep page-level scrolling keys working on the transcript.
 q.addEventListener("keydown", e => {

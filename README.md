@@ -133,9 +133,12 @@ to touch your machine. Tools whose program isn't installed are hidden.
 | OpenRouter + [Exa](https://exa.ai) key | Exa, from your machine | **free** up to ~$10 of searches/month (~1,400), no card needed |
 
 The 🧰 Tools menu in the footer shows the current price of web search, and every
-search block in an answer shows how many searches ran and what they cost. To
-search for free with OpenRouter models, put `tavily_api_key` or `exa_api_key` in
-the config (or set `TAVILY_API_KEY` / `EXA_API_KEY`). Engine prices for
+search block in an answer shows how many searches ran and what they cost. In the
+same menu you choose what OpenRouter models search with (OpenRouter and its
+engine, Tavily or Exa) and paste a Tavily or Exa key. If you pick Tavily or Exa
+without a key, OpenRouter models don't search at all rather than falling back
+to paid search. Keys can also go in the config (`tavily_api_key`,
+`exa_api_key`) or the environment (`TAVILY_API_KEY`, `EXA_API_KEY`). Engine prices for
 `openrouter_web_search` are on [OpenRouter's page](https://openrouter.ai/docs/features/web-search).
 
 OpenRouter models get tools only if they support tool calling. Claude gets the

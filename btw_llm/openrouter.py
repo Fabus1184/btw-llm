@@ -92,6 +92,11 @@ SEARCH_PRICES = {
 }
 
 
+# Engine choices offered in the Tools menu: (engine, mode, label)
+SEARCH_ENGINES = [("parallel", "fast", "Parallel · fast"), ("parallel", "basic", "Parallel"),
+                  ("exa", "auto", "Exa")]
+
+
 def web_search_tool(params):
     return {"type": "openrouter:web_search", "parameters": params}
 

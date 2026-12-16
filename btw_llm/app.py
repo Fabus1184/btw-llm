@@ -35,7 +35,6 @@ class BtwLLM(Adw.Application):
         self.claude_ids = [m["id"] for m in self.cfg["models"]]
         # Claude needs the Claude Code CLI; OpenRouter-only setups work without it.
         self.has_claude = shutil.which(self.cfg["claude_path"]) is not None
-        self.search_tool = self.local_search_tool()
         self.model = model_ref(self.state.get("model") or self.cfg["model"])
         if self.model.startswith("claude:") and self.model[7:] not in self.claude_ids:
             self.model = model_ref(self.cfg["model"])
@@ -173,7 +172,7 @@ class BtwLLM(Adw.Application):
             "speed": self.state.get("speed", {}),
             "effort": self.state.get("effort", {}),
             "tools": {"available": tools.available_ids(), "enabled": self.enabled_tools(),
-                      "webCost": self.web_search_cost(),
+                      "webCost": self.web_search_cost(), "web": self.web_options(),
                       "supported": self.model.startswith("claude:") or bool(
                           (self.catalog and self.catalog.by_id.get(self.model[3:]) or {}).get("tools"))},
         })
@@ -208,6 +207,8 @@ class BtwLLM(Adw.Application):
             self.attachments = [a for a in self.attachments if a["id"] != msg.get("id")]
         elif kind == "set-model":
             self.set_model(msg.get("model", ""))
+        elif kind == "set-web":
+            self.set_web(msg)
         elif kind == "toggle-tool":
             self.toggle_tool(msg.get("tool", ""))
         elif kind == "set-effort":
@@ -292,27 +293,83 @@ class BtwLLM(Adw.Application):
     def claude_effort(self):
         return self.effort_for("claude:" + self.claude_model)
 
-    def local_search_tool(self):
-        """Tavily/Exa search with the user's key for OpenRouter models, or None for
-        OpenRouter's own (paid) server-side search."""
-        choice = self.cfg["web_search"]
-        for provider in ("tavily", "exa"):
-            key = self.cfg[f"{provider}_api_key"]
-            if key and choice in ("auto", provider):
-                return tools.WebSearch(provider, key)
-        return None
+    # ---- web search settings (Tools menu; override the config file)
+
+    SEARCH_PROVIDERS = ("openrouter", "tavily", "exa")
+
+    def web_settings(self):
+        return self.state.setdefault("web", {})
+
+    def search_key(self, provider):
+        return self.web_settings().get("keys", {}).get(provider) or self.cfg[f"{provider}_api_key"]
+
+    def web_provider(self):
+        """Where OpenRouter models search: "openrouter", "tavily" or "exa"."""
+        choice = self.web_settings().get("provider") or self.cfg["web_search"]
+        if choice == "auto":
+            return next((p for p in ("tavily", "exa") if self.search_key(p)), "openrouter")
+        return choice if choice in self.SEARCH_PROVIDERS else "openrouter"
+
+    def openrouter_search_params(self):
+        return self.web_settings().get("engine") or self.cfg["openrouter_web_search"]
+
+    @property
+    def search_tool(self):
+        """Local Tavily/Exa search for OpenRouter models, or None."""
+        provider = self.web_provider()
+        key = provider != "openrouter" and self.search_key(provider)
+        return tools.WebSearch(provider, key) if key else None
+
+    def web_search_spec(self):
+        """The web search tool to offer OpenRouter models, or None."""
+        provider = self.web_provider()
+        if provider == "openrouter":
+            return openrouter.web_search_tool(self.openrouter_search_params())
+        tool = self.search_tool
+        return tools.openai_spec(tool) if tool else None  # chosen but no key yet: no search
 
     def web_search_cost(self):
         """(short label, explanation) of what web search costs with the current model."""
         if self.model.startswith("claude:"):
-            return "", "Included in your Claude subscription"
-        if self.search_tool:
-            name = self.search_tool.provider.title()
-            return "free", f"Free via your {name} key"
-        price = openrouter.search_price(self.cfg["openrouter_web_search"])
+            return "", "Claude searches with Claude Code, included in your subscription."
+        provider = self.web_provider()
+        if provider != "openrouter":
+            name = provider.title()
+            if self.search_key(provider):
+                return "free", f"Free via your {name} key."
+            return "off", f"Add a {name} API key below to search."
+        price = openrouter.search_price(self.openrouter_search_params())
         each = f"≈ ${price:g} per search" if price else "Paid per search"
-        return (f"${price:g}" if price else "$"), (
-            f"{each} via OpenRouter. Free with a Tavily or Exa key in the config.")
+        return (f"${price:g}" if price else "$"), f"{each}, billed to your OpenRouter credits."
+
+    def web_options(self):
+        params = self.openrouter_search_params()
+        return {
+            "provider": self.web_provider(),
+            "keys": {p: bool(self.search_key(p)) for p in ("tavily", "exa")},
+            "engine": f"{params.get('engine')}:{params.get('mode', '')}",
+            "engines": [{"id": f"{e}:{m}", "label": label,
+                         "price": openrouter.search_price({"engine": e, "mode": m})}
+                        for e, m, label in openrouter.SEARCH_ENGINES],
+        }
+
+    def set_web(self, msg):
+        web = self.web_settings()
+        if msg.get("provider") in self.SEARCH_PROVIDERS:
+            web["provider"] = msg["provider"]
+        if msg.get("engine"):
+            engine, _, mode = msg["engine"].partition(":")
+            if (engine, mode) in {(e, m) for e, m, _ in openrouter.SEARCH_ENGINES}:
+                web["engine"] = {"engine": engine, "mode": mode}
+        if msg.get("keyProvider") in ("tavily", "exa"):
+            keys = web.setdefault("keys", {})
+            key = (msg.get("key") or "").strip()
+            if key:
+                keys[msg["keyProvider"]] = key
+            else:
+                keys.pop(msg["keyProvider"], None)
+        save_state(self.state)
+        self.push_status()
 
     def enabled_tools(self):
         """Tool ids the user has switched on (all available ones by default)."""
@@ -482,9 +539,8 @@ class BtwLLM(Adw.Application):
         info = self.catalog.by_id.get(mid) if self.catalog else None
         enabled = self.enabled_tools() if (info or {}).get("tools") else []
         specs = tools.openai_specs(enabled)
-        if "web" in enabled:
-            specs.append(tools.openai_spec(self.search_tool) if self.search_tool
-                         else openrouter.web_search_tool(self.cfg["openrouter_web_search"]))
+        if "web" in enabled and self.web_search_spec():
+            specs.append(self.web_search_spec())
         system = self.cfg["system_prompt"] + (tools.TOOLS_PROMPT if specs else "")
         messages = [
             {"role": "system", "content": system},
@@ -531,7 +587,8 @@ class BtwLLM(Adw.Application):
             c["args"] = args
             self.tool_started(c["id"], c["name"], args)
 
-        extra = {"web_search": self.search_tool} if self.search_tool else None
+        search = self.search_tool
+        extra = {"web_search": search} if search else None
 
         def work():
             results = [(c, *tools.run_tool(c["name"], c["args"], extra)) for c in calls]
@@ -570,7 +627,7 @@ class BtwLLM(Adw.Application):
         if not n or not web:
             return
         web["searches"] = web.get("searches", 0) + n
-        price = openrouter.search_price(self.cfg["openrouter_web_search"])
+        price = openrouter.search_price(self.openrouter_search_params())
         count = f'{web["searches"]} search{"es" * (web["searches"] != 1)}'
         cost = f"≈ ${web['searches'] * price:g}" if price else "billed by OpenRouter"
         web["note"] = f"{count} · {cost}"
@@ -674,7 +731,7 @@ class BtwLLM(Adw.Application):
                 part["sources"] = content.search_links(text)
             else:
                 part["sources"] = tools.result_links(text)
-                part["note"] = f"free · {self.search_tool.provider.title()}"
+                part["note"] = f"free · {self.web_provider().title()}"
             part["result"] = ""
         self.queue_render()
 
