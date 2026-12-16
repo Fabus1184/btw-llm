@@ -124,7 +124,7 @@ class BtwLLM(Adw.Application):
 
         Adw.StyleManager.get_default().connect("notify::dark", lambda *a: self.push_theme())
 
-    def on_load_changed(self, view, event):
+    def on_load_changed(self, _view, event):
         if event == WebKit.LoadEvent.FINISHED:
             self.page_ready = True
             self.push_theme()
@@ -134,7 +134,7 @@ class BtwLLM(Adw.Application):
             self.pending_js.clear()
             self.js("focusInput()")
 
-    def on_decide_policy(self, view, decision, kind):
+    def on_decide_policy(self, _view, decision, kind):
         if kind in (WebKit.PolicyDecisionType.NAVIGATION_ACTION,
                     WebKit.PolicyDecisionType.NEW_WINDOW_ACTION):
             uri = decision.get_navigation_action().get_request().get_uri()
@@ -608,11 +608,10 @@ class BtwLLM(Adw.Application):
         if not self.busy:
             return
         self.used_tools = True
-        web = next((p for p in self.parts if p["type"] == "tool" and p.get("round_web") == self.answer_id
-                    and p["tool"] == "web"), None)
+        web = next((p for p in self.parts if p.get("server_search")), None)
         if not web:
             web = {"type": "tool", "id": uuid.uuid4().hex[:8], "tool": "web", "name": "web_search",
-                   "status": "done", "input": {}, "sources": [], "round_web": self.answer_id}
+                   "status": "done", "input": {}, "sources": [], "server_search": True}
             # Put it before the text it informs.
             at = len(self.parts) - 1 if self.parts and self.parts[-1]["type"] == "text" else len(self.parts)
             self.parts.insert(at, web)
@@ -623,7 +622,7 @@ class BtwLLM(Adw.Application):
     def note_server_searches(self, usage):
         """Show the number and estimated cost of OpenRouter's server-side searches."""
         n = ((usage or {}).get("server_tool_use_details") or {}).get("web_search_requests") or 0
-        web = next((p for p in self.parts if p.get("round_web") == self.answer_id), None)
+        web = next((p for p in self.parts if p.get("server_search")), None)
         if not n or not web:
             return
         web["searches"] = web.get("searches", 0) + n

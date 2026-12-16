@@ -101,7 +101,7 @@ def test_openrouter_search_prices():
 
 def test_local_web_search_formats_results_and_links(monkeypatch):
     tool = tools.WebSearch("tavily", "tvly-test")
-    monkeypatch.setattr(tool, "search", lambda q: [
+    monkeypatch.setattr(tool, "search", lambda _query: [
         {"title": "Result A", "url": "https://a.org/x", "snippet": "about a"},
         {"title": "Result B", "url": "https://b.org", "snippet": "about b"}])
     text, err = tools.run_tool("web_search", {"query": "q"}, {"web_search": tool})

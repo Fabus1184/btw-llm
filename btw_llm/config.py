@@ -8,6 +8,8 @@ from pathlib import Path
 
 from gi.repository import GLib
 
+from .openrouter import DEFAULT_SEARCH_PARAMS
+
 APP_ID = "io.github.Fabus1184.BtwLLM"
 CONFIG_PATH = Path(GLib.get_user_config_dir()) / "btw-llm" / "config.toml"
 CACHE_DIR = Path(GLib.get_user_cache_dir()) / "btw-llm"
@@ -36,7 +38,7 @@ DEFAULT_CONFIG = {
     "tavily_api_key": "",
     "exa_api_key": "",
     # Parameters for OpenRouter's search, see openrouter.ai/docs/features/web-search
-    "openrouter_web_search": {"engine": "parallel", "mode": "fast"},
+    "openrouter_web_search": DEFAULT_SEARCH_PARAMS,
     # Pasted plain text up to this size goes into the prompt; anything bigger,
     # or text copied with formatting (editors, browsers), becomes an attachment.
     "paste_inline_max_chars": 1500,
@@ -91,8 +93,14 @@ def load_state():
 
 
 def save_state(state):
+    """Write the state file readable only by the user; it may hold API keys."""
     try:
-        STATE_PATH.parent.mkdir(parents=True, exist_ok=True)
-        STATE_PATH.write_text(json.dumps(state, indent=1))
+        STATE_PATH.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        tmp = STATE_PATH.with_suffix(".tmp")
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.write(json.dumps(state, indent=1))
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, STATE_PATH)
     except OSError:
         pass

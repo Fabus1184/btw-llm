@@ -23,7 +23,7 @@ or both.
 ## ✨ Features
 
 - ⚡ **Fast** — a Claude process warms up while you type; Haiku typically starts
-  answering in under a second.
+  answering in about a second.
 - 📝 **Markdown answers** with syntax-highlighted, copyable code blocks and tables.
 - 🔀 **Model picker** with Claude Haiku / Sonnet / Opus plus a search over every
   OpenRouter model, ranked by weekly popularity, with price, context size and
@@ -35,7 +35,7 @@ or both.
 - 📋 **Paste anything** — short plain text lands in the prompt; images, files,
   long text and formatted text (e.g. from an editor) become attachments.
 - 🪶 **Nothing in the background** — it starts on the hotkey and exits when
-  closed. Closing discards the conversation; only settings are kept on disk.
+  closed. Closing discards the conversation; only settings and caches stay on disk.
 
 <p align="center"><img src="docs/picker.png" alt="Model picker" width="640"></p>
 
@@ -169,7 +169,8 @@ remembered.
 
 Everything works without a config file. To change settings, copy
 [`config.example.toml`](config.example.toml) to `~/.config/btw-llm/config.toml`
-and edit it; it documents every option. The OpenRouter key can also come from
+and edit it; it documents every option. If you put API keys in it, make it
+private with `chmod 600 ~/.config/btw-llm/config.toml`. The OpenRouter key can also come from
 the `OPENROUTER_API_KEY` environment variable.
 
 Using only OpenRouter? Pick a model once in the picker (it's remembered), or set
@@ -186,8 +187,10 @@ a default like `model = "or:deepseek/deepseek-v4.1-flash"` in the config.
   OpenRouter's 30-minute stats; the others are measured from your own requests.
 - When you switch between models mid-chat, a fresh Claude process gets the
   earlier turns replayed as text, so context carries over in both directions.
-- Settings like the last model, reasoning levels and measured speeds are kept in
-  `~/.local/state/btw-llm/state.json`.
+- Settings made in the app (last model, reasoning levels, tools, web search
+  provider and any Tavily/Exa key you paste) and measured speeds are kept in
+  `~/.local/state/btw-llm/state.json`. Like the config file, it stores keys in
+  plain text, readable only by your user.
 
 ## 🩺 Troubleshooting
 

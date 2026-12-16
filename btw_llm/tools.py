@@ -17,9 +17,6 @@ import urllib.request
 
 MAX_OUTPUT = 20_000
 
-# Tool ids as shown in the UI toggles. "web" is backend-provided.
-ALL_TOOL_IDS = ["web", "calculator", "python"]
-
 
 class Tool:
     name = ""

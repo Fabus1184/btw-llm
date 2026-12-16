@@ -43,6 +43,7 @@ def test_state_round_trip(tmp_path, monkeypatch):
     assert config.load_state() == {}
     config.save_state({"model": "or:acme/fast"})
     assert config.load_state() == {"model": "or:acme/fast"}
+    assert (config.STATE_PATH.stat().st_mode & 0o777) == 0o600  # may hold API keys
 
 
 def test_search_keys_from_environment(tmp_path, monkeypatch):
