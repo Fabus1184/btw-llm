@@ -305,15 +305,14 @@ class BtwLLM(Adw.Application):
     def web_search_cost(self):
         """(short label, explanation) of what web search costs with the current model."""
         if self.model.startswith("claude:"):
-            return "", "Web search via Claude Code, included in your Claude subscription"
+            return "", "Included in your Claude subscription"
         if self.search_tool:
             name = self.search_tool.provider.title()
-            return "free", f"Web search via {name} with your API key (free monthly quota)"
+            return "free", f"Free via your {name} key"
         price = openrouter.search_price(self.cfg["openrouter_web_search"])
-        each = f"≈ ${price:g} per search" if price else "price depends on the engine"
+        each = f"≈ ${price:g} per search" if price else "Paid per search"
         return (f"${price:g}" if price else "$"), (
-            f"Web search via OpenRouter: {each}, billed to your OpenRouter credits. "
-            "Set tavily_api_key or exa_api_key in the config to search for free.")
+            f"{each} via OpenRouter. Free with a Tavily or Exa key in the config.")
 
     def enabled_tools(self):
         """Tool ids the user has switched on (all available ones by default)."""

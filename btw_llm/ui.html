@@ -272,9 +272,43 @@ kbd {
 }
 
 /* ---- tool toggles in the footer */
-#tools { display: flex; gap: 6px; align-items: center; }
-#tools .chip { padding: 2px 9px; }
-#tools.unsupported .chip { opacity: .45; }
+#tools-wrap { position: relative; }
+#tools-btn { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; }
+#tools-btn .n {
+  min-width: 16px; padding: 0 5px; border-radius: 99px; background: var(--faint);
+  color: var(--fg); font-size: 11px; line-height: 16px; text-align: center;
+}
+#tools-btn.on .n { background: var(--accent); color: #fff; }
+#tools-menu {
+  position: absolute; bottom: calc(100% + 8px); left: 0; width: 330px; padding: 6px;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 14px;
+  box-shadow: 0 14px 40px rgba(0,0,0,.4), 0 2px 6px rgba(0,0,0,.2);
+  opacity: 0; transform: translateY(4px); pointer-events: none;
+  transition: opacity .12s, transform .12s; z-index: 10;
+}
+#tools-menu.open { opacity: 1; transform: none; pointer-events: auto; }
+#tools-menu .hd { padding: 6px 8px 6px; font-size: 11.5px; font-weight: 600; color: var(--muted); }
+#tools-menu .warn { padding: 0 8px 6px; font-size: 12px; color: var(--err); }
+.tool-row {
+  display: grid; grid-template-columns: 22px 1fr auto; gap: 2px 10px; align-items: center;
+  padding: 8px; border-radius: 9px; cursor: pointer;
+}
+.tool-row:hover { background: var(--faint); }
+.tool-row .ic { font-size: 16px; text-align: center; }
+.tool-row .nm { font-size: 13.5px; font-weight: 600; color: var(--fg); }
+.tool-row .ds { grid-column: 2; font-size: 11.5px; line-height: 1.4; color: var(--muted); }
+.tool-row .cost { color: var(--accent); }
+.switch {
+  grid-row: 1 / span 2; grid-column: 3; width: 30px; height: 18px; border-radius: 99px;
+  background: var(--line); position: relative; transition: background .15s;
+}
+.switch::after {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%;
+  background: #fff; transition: transform .15s; box-shadow: 0 1px 2px rgba(0,0,0,.3);
+}
+.tool-row.on .switch { background: var(--accent); }
+.tool-row.on .switch::after { transform: translateX(12px); }
+#tools-menu.unsupported .tool-row { opacity: .5; }
 #hints span { margin-left: 12px; }
 #stop { display: none; }
 #foot-left { display: flex; gap: 10px; align-items: center; }
@@ -328,7 +362,10 @@ kbd {
     </div>
   </div>
   <div id="foot">
-    <div id="foot-left"><div id="tools"></div><button id="stop" class="copy" title="Stop generating">■ Stop</button></div>
+    <div id="foot-left"><div id="tools-wrap">
+      <button id="tools-btn" class="chip" title="Tools the model may use" aria-haspopup="true" aria-expanded="false">🧰 Tools <span class="n">0</span></button>
+      <div id="tools-menu"></div>
+    </div><button id="stop" class="copy" title="Stop generating">■ Stop</button></div>
     <div id="hints"><span>Esc close</span><span>Ctrl+N new</span><span>Ctrl+Shift+C copy</span></div>
   </div>
 </div>
@@ -368,31 +405,45 @@ function setStatus(model, isBusy, info) {
   document.body.classList.toggle("busy-ui", busy);
   renderMenu();
 }
-const TOOL_LABELS = {
-  web: ["🔍 Web", "Web search"],
-  calculator: ["🧮 Calc", "Calculator (qalc): exact math and unit conversions"],
-  python: ["🐍 Python", "Run Python in a sandbox (no network, no access to your files)"],
+const TOOL_INFO = {
+  web: ["🔍", "Web search", "Look up current or niche facts"],
+  calculator: ["🧮", "Calculator", "Exact math, units and currency via qalc"],
+  python: ["🐍", "Python", "Runs code in a sandbox: no network, no access to your files"],
 };
+const toolsMenu = $("#tools-menu"), toolsBtn = $("#tools-btn");
+const toolsOpen = () => toolsMenu.classList.contains("open");
 function renderTools() {
-  const box = $("#tools");
-  box.innerHTML = "";
-  box.classList.toggle("unsupported", !toolState.supported);
+  const enabled = toolState.available.filter(id => toolState.enabled.includes(id));
+  toolsBtn.querySelector(".n").textContent = enabled.length;
+  toolsBtn.classList.toggle("on", enabled.length > 0 && toolState.supported);
+  toolsMenu.classList.toggle("unsupported", !toolState.supported);
+  toolsMenu.innerHTML = '<div class="hd">Tools the model may use</div>';
+  if (!toolState.supported) {
+    toolsMenu.insertAdjacentHTML("beforeend", '<div class="warn">This model can\'t use tools.</div>');
+  }
   for (const id of toolState.available) {
-    let [label, desc] = TOOL_LABELS[id] || [id, id];
+    const [icon, name, desc] = TOOL_INFO[id] || ["🛠️", id, ""];
+    const row = document.createElement("div");
+    row.className = "tool-row" + (toolState.enabled.includes(id) ? " on" : "");
+    row.dataset.tool = id;
+    row.innerHTML = '<span class="ic"></span><span class="nm"></span><span class="switch"></span><span class="ds"></span>';
+    row.querySelector(".ic").textContent = icon;
+    row.querySelector(".nm").textContent = name;
+    row.querySelector(".ds").textContent = desc;
     if (id === "web" && toolState.webCost) {
       const [price, why] = toolState.webCost;
-      if (price) label += " · " + price;
-      desc = why;
+      const cost = document.createElement("div");
+      cost.className = price && price !== "free" ? "cost" : "";
+      cost.textContent = why;
+      row.querySelector(".ds").append(cost);
     }
-    const b = document.createElement("button");
-    const on = toolState.enabled.includes(id);
-    b.className = "chip" + (on ? " on" : "");
-    b.dataset.tool = id;
-    b.textContent = label;
-    b.title = (toolState.supported ? desc + (on ? " · on" : " · off")
-               : "This model can't use tools");
-    box.append(b);
+    toolsMenu.append(row);
   }
+}
+function setToolsOpen(open) {
+  toolsMenu.classList.toggle("open", open);
+  toolsBtn.setAttribute("aria-expanded", open);
+  if (!open) q.focus();
 }
 
 function setCatalog(list) {
@@ -736,13 +787,23 @@ document.addEventListener("click", e => {
       : b.closest(".turn").dataset.md;
     post({type: "copy", text}); flash(b); q.focus(); return;
   }
-  if (e.target.closest("#model")) { menuOpen() ? closeMenu() : openMenu(); return; }
+  if (e.target.closest("#model")) { if (toolsOpen()) setToolsOpen(false); menuOpen() ? closeMenu() : openMenu(); return; }
   const opt = e.target.closest("#menu li.opt");
   if (opt) { pick(opt.dataset.ref); return; }
   if (menuOpen() && !e.target.closest("#menu")) closeMenu();
   if (e.target.closest("#stop")) { post({type: "stop"}); return; }
-  const tb = e.target.closest("#tools [data-tool]");
-  if (tb) { post({type: "toggle-tool", tool: tb.dataset.tool}); q.focus(); return; }
+  if (e.target.closest("#tools-btn")) { if (menuOpen()) closeMenu(); setToolsOpen(!toolsOpen()); return; }
+  const row = e.target.closest("#tools-menu .tool-row");
+  if (row) {
+    // Flip immediately; Python confirms with the next status update.
+    const id = row.dataset.tool;
+    toolState.enabled = toolState.enabled.includes(id)
+      ? toolState.enabled.filter(t => t !== id) : [...toolState.enabled, id];
+    renderTools();
+    post({type: "toggle-tool", tool: id});
+    return;
+  }
+  if (toolsOpen() && !e.target.closest("#tools-menu")) setToolsOpen(false);
 });
 
 document.addEventListener("keydown", e => {
@@ -755,6 +816,7 @@ document.addEventListener("keydown", e => {
     else if (document.activeElement !== orQ && !ctrl && e.key.length === 1) orQ.focus();
     return;
   }
+  if (e.key === "Escape" && toolsOpen()) { e.preventDefault(); setToolsOpen(false); return; }
   if (e.key === "Escape") { e.preventDefault(); post({type: "hide"}); return; }
   if (ctrl && k === "n") { e.preventDefault(); post({type: "new"}); return; }
   if (ctrl && e.shiftKey && k === "c") { e.preventDefault(); copyLast(); return; }

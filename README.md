@@ -31,7 +31,7 @@ or both.
 - 🧠 **Reasoning levels** per model: Claude's low → max, and whatever each
   OpenRouter model supports (off / on / effort levels).
 - 🛠️ **Tools** — web search, an exact calculator (qalc) and sandboxed Python,
-  shown inline as the model uses them. Toggle each in the footer.
+  shown inline as the model uses them. Switch them in the 🧰 Tools menu.
 - 📋 **Paste anything** — short plain text lands in the prompt; images, files,
   long text and formatted text (e.g. from an editor) become attachments.
 - 🪶 **Nothing in the background** — it starts on the hotkey and exits when
@@ -110,7 +110,7 @@ On tiling window managers, make the popup float by matching its app ID
 Models can call tools on their own when a question needs them. Each call shows
 up in the answer as a small block (🔍 search query and sources, 🧮 the
 calculation, 🐍 the code and its output) that expands for details. Switch tools
-on or off with the chips in the footer; the choice is remembered.
+on or off in the 🧰 Tools menu in the footer; the choice is remembered.
 
 | Tool | What it does | Needs |
 |---|---|---|
@@ -132,7 +132,7 @@ to touch your machine. Tools whose program isn't installed are hidden.
 | OpenRouter + [Tavily](https://tavily.com) key | Tavily, from your machine | **free** up to 1,000 searches/month, no card needed |
 | OpenRouter + [Exa](https://exa.ai) key | Exa, from your machine | **free** up to ~$10 of searches/month (~1,400), no card needed |
 
-The 🔍 chip in the footer shows the current price (`$0.001` or `free`), and every
+The 🧰 Tools menu in the footer shows the current price of web search, and every
 search block in an answer shows how many searches ran and what they cost. To
 search for free with OpenRouter models, put `tavily_api_key` or `exa_api_key` in
 the config (or set `TAVILY_API_KEY` / `EXA_API_KEY`). Engine prices for
