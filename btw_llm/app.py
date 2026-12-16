@@ -70,10 +70,31 @@ class BtwLLM(Adw.Application):
 
     def do_startup(self):
         Adw.Application.do_startup(self)
+        if self.cfg["webkit_sandbox"] and shutil.which("bwrap") and not tools.sandbox_works():
+            # WebKit would abort while starting its sandboxed web process; explain instead.
+            self.build_sandbox_error_window()
+            return
         self.build_window()
         self.new_session()
         self.catalog = openrouter.Catalog(CACHE_DIR, self.cfg["openrouter_api_key"], self.push_catalog)
         self.push_catalog()
+
+    def build_sandbox_error_window(self):
+        self.webview = None
+        self.win = Adw.ApplicationWindow(application=self, title="btw-llm")
+        self.win.set_default_size(560, 460)
+        page = Adw.StatusPage(
+            icon_name="dialog-warning-symbolic", title="WebKit's sandbox can't start",
+            description=(
+                "This system blocks unprivileged user namespaces, which the sandbox of "
+                "WebKit (the part that draws btw-llm) needs. Ubuntu 23.10 and newer do this "
+                "by default.\n\nSee “Troubleshooting” in the README for ways to fix this, "
+                "from a per-app permission to turning the sandbox off for btw-llm only."))
+        button = Gtk.LinkButton(uri="https://github.com/Fabus1184/btw-llm#-troubleshooting",
+                                label="Open the README")
+        button.set_halign(Gtk.Align.CENTER)
+        page.set_child(button)
+        self.win.set_content(page)
 
     def do_activate(self):
         # The first launch opens the window; launching again while focused closes it.
@@ -82,8 +103,9 @@ class BtwLLM(Adw.Application):
         else:
             self.shown = True
             self.win.present()
-            self.webview.grab_focus()
-            self.js("focusInput()")
+            if self.webview:
+                self.webview.grab_focus()
+                self.js("focusInput()")
 
     def close(self):
         """Closing ends the conversation and the app; nothing stays in the background."""
@@ -818,4 +840,7 @@ def _result_text(result):
 
 
 def main():
+    if not load_config()["webkit_sandbox"]:
+        # Must be set before WebKit starts its web process.
+        os.environ["WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS"] = "1"
     return BtwLLM().run(sys.argv[:1])

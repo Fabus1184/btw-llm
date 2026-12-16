@@ -198,11 +198,25 @@ a default like `model = "or:deepseek/deepseek-v4.1-flash"` in the config.
   windows, so the desktop decides. On GNOME,
   `gsettings set org.gnome.mutter center-new-windows true` fixes it.
 - **Claude answers with a login error**: run `claude` once in a terminal and log in.
-- **Crashes at start with `bwrap: setting up uid map: Permission denied`**: your
-  system blocks unprivileged user namespaces, which WebKitGTK's sandbox needs
-  (Ubuntu 23.10+ does this via AppArmor). Allowing them, e.g.
-  `sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0`, fixes it; the
-  Python tool's sandbox needs the same.
+- **"WebKit's sandbox can't start"** (or a crash mentioning `bwrap: setting up
+  uid map: Permission denied`): your system blocks unprivileged user namespaces,
+  which the bubblewrap sandbox of WebKitGTK (the part that draws the UI) needs.
+  Ubuntu 23.10 and newer do this by default via AppArmor. The Python tool uses
+  the same sandbox and is hidden in that case. Options, from narrowest to
+  broadest:
+  1. **Allow it for this app only** with an AppArmor profile that grants
+     `userns` to btw-llm, as Ubuntu's AppArmor maintainers recommend; see
+     [Ubuntu's notes on the restriction](https://ubuntu.com/blog/ubuntu-23-10-restricted-unprivileged-user-namespaces).
+     Don't add a generic profile for `/usr/bin/bwrap`: it lets any program
+     bypass the restriction, and it can clash with Ubuntu's own profiles.
+  2. **Turn WebKit's sandbox off for btw-llm only** with `webkit_sandbox = false`
+     in the config. btw-llm's view only shows its own page and model output
+     with HTML escaped (links open in your browser), so the exposure is small,
+     but it is a real reduction in protection. The Python tool stays off.
+  3. **Last resort:** `sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0`
+     lifts the restriction for *every* program on the machine until reboot.
+     It's how the CI machine runs, but it weakens your whole system, so
+     prefer the options above.
 - **Debugging the UI**: `BTW_DEBUG=1 btw-llm` enables the WebKit inspector
   (right-click → Inspect).
 

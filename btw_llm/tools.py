@@ -8,6 +8,7 @@ openrouter:web_search server tool).
 Kept free of GTK imports so the MCP server starts fast.
 """
 
+import functools
 import json
 import os
 import shutil
@@ -71,7 +72,7 @@ class Python(Tool):
     timeout = 20
 
     def available(self):
-        return shutil.which("bwrap") is not None and shutil.which("python3") is not None
+        return shutil.which("python3") is not None and sandbox_works()
 
     def run(self, args):
         cmd = [*sandbox_argv(), "python3", "-I", "-c", args["code"]]
@@ -142,6 +143,20 @@ def result_links(text):
         elif line.startswith("URL: "):
             links.append({"url": line[5:].strip(), "title": title})
     return links
+
+
+@functools.cache
+def sandbox_works():
+    """Whether bubblewrap can create its namespaces here. Some systems (Ubuntu 23.10+
+    by default) block unprivileged user namespaces, which bubblewrap needs."""
+    if shutil.which("bwrap") is None:
+        return False
+    try:
+        probe = subprocess.run(["bwrap", "--unshare-user", "--ro-bind", "/", "/", "true"],
+                               capture_output=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return probe.returncode == 0
 
 
 def sandbox_argv():

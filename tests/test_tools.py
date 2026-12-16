@@ -1,4 +1,5 @@
 import json
+import os
 import shutil
 
 import pytest
@@ -108,3 +109,26 @@ def test_local_web_search_formats_results_and_links(monkeypatch):
     assert not err and text.startswith("[1] Result A\nURL: https://a.org/x\nabout a")
     assert tools.result_links(text) == [{"url": "https://a.org/x", "title": "Result A"},
                                         {"url": "https://b.org", "title": "Result B"}]
+
+
+def test_python_tool_hidden_when_sandbox_blocked(monkeypatch):
+    monkeypatch.setattr(tools, "sandbox_works", lambda: False)
+    assert not tools.LOCAL_TOOLS["python"].available()
+    assert "python" not in tools.available_ids()
+
+
+def test_webkit_sandbox_opt_out_sets_env(monkeypatch):
+    from btw_llm import app, config
+
+    class Stub:
+        def run(self, argv):
+            return 0
+
+    monkeypatch.delenv("WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS", raising=False)
+    monkeypatch.setattr(app, "BtwLLM", Stub)
+    monkeypatch.setattr(app, "load_config", lambda: {**config.DEFAULT_CONFIG, "webkit_sandbox": True})
+    app.main()
+    assert "WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS" not in os.environ
+    monkeypatch.setattr(app, "load_config", lambda: {**config.DEFAULT_CONFIG, "webkit_sandbox": False})
+    app.main()
+    assert os.environ["WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS"] == "1"

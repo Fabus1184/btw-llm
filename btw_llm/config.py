@@ -43,6 +43,11 @@ DEFAULT_CONFIG = {
     # or text copied with formatting (editors, browsers), becomes an attachment.
     "paste_inline_max_chars": 1500,
     "paste_inline_max_lines": 25,
+    # WebKit sandboxes the page that draws the UI with bubblewrap. Only if your system
+    # blocks that (see README, Troubleshooting) and you accept the trade-off, set this to
+    # false to run btw-llm's web view without the sandbox. It only ever shows its own
+    # page and escaped model output, never web pages.
+    "webkit_sandbox": True,
 }
 
 KNOWN_MODELS = {

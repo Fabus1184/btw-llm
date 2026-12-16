@@ -47,3 +47,8 @@ openrouter_web_search = { engine = "parallel", mode = "fast" }
 # text copied with formatting (editors, browsers), becomes an attachment instead.
 paste_inline_max_chars = 1500
 paste_inline_max_lines = 25
+
+# WebKit sandboxes the page that draws the UI with bubblewrap. Only if your system
+# blocks that (see README, Troubleshooting) and you accept the trade-off, set this to
+# false to run btw-llm's web view without the sandbox.
+webkit_sandbox = true
