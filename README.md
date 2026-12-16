@@ -112,6 +112,11 @@ up in the answer as a small block (🔍 search query and sources, 🧮 the
 calculation, 🐍 the code and its output) that expands for details. Switch tools
 on or off in the 🧰 Tools menu in the footer; the choice is remembered.
 
+<p align="center">
+  <img src="docs/tools.png" alt="An answer that used web search and the calculator" width="58%">
+  <img src="docs/tools-menu.png" alt="The Tools menu" width="34%">
+</p>
+
 | Tool | What it does | Needs |
 |---|---|---|
 | 🔍 **Web** | Searches the web for current or niche facts | See below |
